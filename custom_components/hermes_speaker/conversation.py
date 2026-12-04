@@ -1,13 +1,15 @@
 """The conversation agent: sends what the speaker heard to Hermes.
 
-There is one speaker, so there is one Hermes conversation at a time. It is
-replaced by a fresh one on a reset phrase, a cancel phrase, after a quiet
-period, or when a new question arrives while an old one is still running.
+There is one speaker, so there is one Hermes conversation and at most one
+active turn. A new question replaces the active turn: its Hermes run is
+stopped and its answer is never spoken. The conversation itself is replaced
+only on a reset phrase or after a quiet period.
 """
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 import logging
 import re
 import time
@@ -23,7 +25,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from . import HermesEntry
-from .api import HermesAuthError, HermesError, HermesUnavailable
+from .api import HermesAuthError, HermesCancelled, HermesError, HermesUnavailable
 from .const import (
     CANCEL_PHRASES,
     DEFAULTS,
@@ -57,6 +59,23 @@ async def async_setup_entry(
     async_add_entities([HermesSpeakerAgent(entry)])
 
 
+@dataclass
+class Turn:
+    """One spoken question and the Hermes run answering it."""
+
+    id: str
+    generation: int
+    run_id: str | None = None
+    stale: bool = False
+    task: asyncio.Task[str] | None = None
+
+    def log(self, stage: str, *args) -> None:
+        # Never log what was said or answered, only where the turn is.
+        _LOGGER.debug(
+            "turn %s #%d run %s: " + stage, self.id, self.generation, self.run_id, *args
+        )
+
+
 class HermesSpeakerAgent(conversation.ConversationEntity):
     @property
     def supported_languages(self) -> str:
@@ -68,10 +87,14 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         self._attr_unique_id = entry.entry_id
         self._conversation = _new_name()
         self._last_turn = 0.0
-        self._running: asyncio.Task[str] | None = None
+        self._generation = 0
+        self._turn: Turn | None = None
 
     def _option(self, key: str):
         return self.entry.options.get(key, DEFAULTS[key])
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._drop()
 
     async def _async_handle_message(
         self,
@@ -79,59 +102,105 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         chat_log: conversation.ChatLog,
     ) -> conversation.ConversationResult:
         heard = _plain(user_input.text)
-        _LOGGER.debug("Heard %r", user_input.text)
 
         if heard in _phrases(self._option(CANCEL_PHRASES)):
-            cancelled = self._running is not None and self._running.cancel()
-            self._restart()
+            cancelled = self._drop()
             return _say(
                 user_input,
                 chat_log,
                 SAY_CANCELLED if cancelled else SAY_NOTHING_TO_CANCEL,
             )
         if heard in _phrases(self._option(RESET_PHRASES)):
-            self._restart()
+            self._drop()
+            self._conversation = _new_name()
             return _say(user_input, chat_log, SAY_RESET)
 
+        # A new question replaces the active one instead of queueing behind it.
+        self._drop()
         idle = float(self._option(IDLE_MINUTES)) * 60
-        # Hermes runs one turn per conversation; don't queue behind a slow one.
-        if self._running or (idle and time.monotonic() - self._last_turn > idle):
-            self._restart()
+        if idle and time.monotonic() - self._last_turn > idle:
+            self._conversation = _new_name()
         self._last_turn = time.monotonic()
 
-        request = self.hass.async_create_background_task(
-            self.entry.runtime_data.ask(
-                user_input.text,
-                conversation=self._conversation,
-                instructions=self._instructions(user_input),
-                model=self._option(MODEL),
-                session_key=self._option(SESSION_KEY),
-                timeout=float(self._option(TIMEOUT_SECONDS)),
-            ),
-            name=f"hermes {self._conversation}",
+        self._generation += 1
+        turn = self._turn = Turn(ulid_now(), self._generation)
+        turn.log("received")
+        turn.task = self.hass.async_create_background_task(
+            self._run(turn, user_input), name=f"hermes turn {turn.id}"
         )
         handoff = float(self._option(HANDOFF_SECONDS)) or None
         try:
-            # asyncio.wait never cancels the request, even if Assist cancels us.
-            await asyncio.wait({request}, timeout=handoff)
+            # asyncio.wait never cancels the turn, even if Assist cancels us.
+            await asyncio.wait({turn.task}, timeout=handoff)
         except asyncio.CancelledError:
-            self._finish_later(request, user_input.satellite_id)
+            self._finish_later(turn, user_input.satellite_id)
             raise
-        if not request.done():
-            _LOGGER.debug("No answer after %s s, handing off", handoff)
-            self._finish_later(request, user_input.satellite_id)
+        if not turn.task.done():
+            turn.log("handing off after %s s", handoff)
+            self._finish_later(turn, user_input.satellite_id)
             message = self._option(HANDOFF_MESSAGE) or DEFAULTS[HANDOFF_MESSAGE]
             return _say(user_input, chat_log, message)
 
+        self._release(turn)
+        if turn.stale:
+            return _say(user_input, chat_log, SAY_CANCELLED)
         try:
-            answer = request.result() or SAY_EMPTY
-        except HermesError as err:
+            answer = turn.task.result() or SAY_EMPTY
+        except (HermesError, TimeoutError) as err:
             answer = self._explain(err)
         return _say(user_input, chat_log, answer)
 
-    def _restart(self) -> None:
-        self._conversation = _new_name()
-        self._running = None
+    async def _run(self, turn: Turn, user_input: conversation.ConversationInput) -> str:
+        api = self.entry.runtime_data
+        turn.run_id = await api.start(
+            user_input.text,
+            session_id=self._conversation,
+            instructions=self._instructions(user_input),
+            turn_id=turn.id,
+            model=self._option(MODEL),
+            session_key=self._option(SESSION_KEY),
+        )
+        turn.log("run accepted")
+        if turn.stale:
+            # Dropped while the run was being submitted.
+            await self._stop(turn)
+            raise HermesCancelled("dropped before the run started")
+        try:
+            async with asyncio.timeout(float(self._option(TIMEOUT_SECONDS))):
+                return await api.result(turn.run_id)
+        except TimeoutError:
+            turn.log("timed out")
+            await self._stop(turn)
+            raise
+
+    def _drop(self) -> bool:
+        """Stop the active turn, if any; its answer will not be spoken."""
+        turn, self._turn = self._turn, None
+        if turn is None:
+            return False
+        # Stale first, so an answer arriving during the stop is never spoken.
+        turn.stale = True
+        turn.log("dropped")
+        if turn.run_id is not None:
+            # Otherwise _run stops it as soon as Hermes returns the run ID.
+            self.hass.async_create_background_task(
+                self._stop(turn), name=f"hermes stop {turn.id}"
+            )
+        return True
+
+    async def _stop(self, turn: Turn) -> None:
+        try:
+            status = await self.entry.runtime_data.stop(turn.run_id)
+        except HermesError as err:
+            turn.log("stop failed, answer suppressed locally: %r", err)
+        else:
+            turn.log("stop requested, server status %s", status)
+        if turn.task is not None and turn.task is not asyncio.current_task():
+            turn.task.cancel()
+
+    def _release(self, turn: Turn) -> None:
+        if self._turn is turn:
+            self._turn = None
 
     def _instructions(self, user_input: conversation.ConversationInput) -> str:
         now = dt_util.now()
@@ -143,36 +212,36 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         ]
         return "\n\n".join(p for p in parts if p)
 
-    def _explain(self, err: HermesError) -> str:
+    def _explain(self, err: Exception) -> str:
+        if isinstance(err, HermesCancelled):
+            return SAY_CANCELLED
         _LOGGER.warning("Hermes request failed: %r", err)
         if isinstance(err, HermesAuthError):
             return SAY_AUTH
-        if isinstance(err, HermesUnavailable):
+        if isinstance(err, HermesUnavailable | TimeoutError):
             return SAY_UNREACHABLE
         return SAY_FAILED
 
-    def _finish_later(self, request: asyncio.Task[str], satellite: str | None) -> None:
-        self._running = request
+    def _finish_later(self, turn: Turn, satellite: str | None) -> None:
         self.hass.async_create_background_task(
-            self._announce(request, satellite), name="hermes late answer"
+            self._announce(turn, satellite), name=f"hermes late answer {turn.id}"
         )
 
-    async def _announce(
-        self, request: asyncio.Task[str], satellite: str | None
-    ) -> None:
-        """Speak a late answer, unless it was cancelled meanwhile."""
+    async def _announce(self, turn: Turn, satellite: str | None) -> None:
+        """Speak a late answer, unless the turn was dropped meanwhile."""
         try:
-            text = _speakable(await request) or SAY_EMPTY
+            text = _speakable(await turn.task) or SAY_EMPTY
         except asyncio.CancelledError:
-            if request.cancelled():
-                _LOGGER.debug("Request cancelled, nothing to announce")
-                return
-            raise
-        except HermesError as err:
-            text = self._explain(err)
-        finally:
-            if self._running is request:
-                self._running = None
+            if not turn.task.cancelled():
+                raise
+            text = ""
+        except (HermesError, TimeoutError) as err:
+            text = "" if turn.stale else self._explain(err)
+        # Checked after every await: the turn may have been replaced meanwhile.
+        if turn.stale or self._turn is not turn or not text:
+            turn.log("late answer suppressed")
+            return
+        self._release(turn)
 
         state = self.hass.states.get(satellite) if satellite else None
         features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) if state else 0
@@ -185,8 +254,10 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         elif features & AssistSatelliteEntityFeature.ANNOUNCE:
             service, data = "announce", {"message": text}
         else:
+            turn.log("no speaker for %s, using a notification", satellite)
             persistent_notification.async_create(self.hass, text, title="Hermes")
             return
+        turn.log("calling assist_satellite.%s on %s", service, satellite)
         try:
             await self.hass.services.async_call(
                 "assist_satellite",
@@ -195,8 +266,22 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
                 blocking=True,
             )
         except HomeAssistantError as err:
-            _LOGGER.warning("Could not speak the late answer: %s", err)
+            _LOGGER.warning(
+                "Could not speak the late answer of turn %s (run %s): "
+                "assist_satellite.%s on %s (state %s, features %s, %d chars) "
+                "raised %r",
+                turn.id,
+                turn.run_id,
+                service,
+                satellite,
+                state.state if state else None,
+                features,
+                len(text),
+                err,
+            )
             persistent_notification.async_create(self.hass, text, title="Hermes")
+        else:
+            turn.log("late answer delivered")
 
 
 def _say(

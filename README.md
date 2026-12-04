@@ -14,7 +14,8 @@ speaker, French, and no other connected devices.
 - Hermes gets the local date and time on every turn.
 - If Hermes hasn't answered after 8 s, the speaker says "Je travaille dessus, un instant."
   and announces the answer when it's ready.
-- "Annule" or "laisse tomber" cancels a request that is still running.
+- "Annule" or "laisse tomber" stops a request that is still running, on the Hermes side too.
+- A new question replaces one that is still running; the old answer is never spoken.
 - "On recommence" or "nouvelle conversation" starts a fresh Hermes conversation.
 - Phrase matching ignores case, accents and punctuation.
 
@@ -23,15 +24,18 @@ speaker, French, and no other connected devices.
 ```
 Voice PE ──ESPHome──▶ HA Assist pipeline
                       ├─ STT (fr)
-                      ├─ Conversation agent: Hermes ──POST /v1/responses──▶ Hermes gateway
+                      ├─ Conversation agent: Hermes ──/v1/runs──▶ Hermes gateway
                       └─ TTS (fr) ──▶ Voice PE
 ```
 
 Home Assistant still handles the wake word, speech-to-text and text-to-speech. There is one speaker,
-so there is one Hermes conversation at a time (`homeassistant-speaker-<id>`). It is replaced
-by a fresh one on a start-over or cancel phrase, after **New conversation after** minutes
-of silence, or when you ask something new while an older request is still running. When Hermes ends its reply with a question, the speaker keeps
-listening.
+so there is one Hermes conversation (the run's `session_id`, `homeassistant-speaker-<id>`)
+and at most one running request at a time. Each question starts a Hermes run
+(`POST /v1/runs`), which is polled until it ends. The conversation is replaced by a fresh one
+on a start-over phrase or after **New conversation after** minutes of silence. Asking
+something new while an older request is still running stops the older run
+(`POST /v1/runs/{id}/stop`) and keeps the conversation. When Hermes ends its reply with a
+question, the speaker keeps listening.
 
 ### Hand-off
 
@@ -47,15 +51,15 @@ for the answer instead.
 ### Cancel
 
 After a hand-off, say one of the cancel phrases (default: "annule", "annuler", "annule ça",
-"laisse tomber", "oublie ça"). The running request is cancelled (the HTTP request to Hermes
-is closed), the next question starts a fresh conversation, and the speaker says
-"D'accord, j'annule." (or "Il n'y a rien à annuler.").
+"laisse tomber", "oublie ça"). The running Hermes run is stopped on the server
+(`POST /v1/runs/{id}/stop`, which interrupts the agent and its background processes), and
+the speaker says "D'accord, j'annule." (or "Il n'y a rien à annuler."). The conversation
+goes on. The turn is marked stale before the stop is sent, so its answer is never spoken,
+even if the stop fails or Hermes finishes at the same moment.
 
 Limits:
 
 - Only the whole utterance counts. "Annule mon rendez-vous de demain" goes to Hermes.
-- Hermes may keep working on its side after the connection closes; its answer is just never
-  spoken. A real server-side cancel needs a Hermes API change.
 - Before the hand-off the speaker is busy and can't hear you. Lower the hand-off time if you
   want to be able to cancel sooner.
 - With **Prefer handling commands locally** on, Home Assistant may answer some short words

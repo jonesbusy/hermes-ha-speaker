@@ -1,10 +1,16 @@
-"""Small client for the Hermes gateway API server."""
+"""Small client for the Hermes gateway API server (runs API)."""
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import aiohttp
+
+# How often a running Hermes run is polled for its result.
+POLL_SECONDS = 1.0
+
+TERMINAL = {"completed", "failed", "cancelled", "interrupted"}
 
 
 class HermesError(Exception):
@@ -19,8 +25,12 @@ class HermesUnavailable(HermesError):
     """Hermes could not be reached in time."""
 
 
+class HermesCancelled(HermesError):
+    """The run was stopped on the server."""
+
+
 class HermesApi:
-    """Calls GET /v1/models and POST /v1/responses."""
+    """Calls /v1/models and the /v1/runs endpoints."""
 
     def __init__(self, session: aiohttp.ClientSession, url: str, key: str) -> None:
         self._session = session
@@ -31,30 +41,53 @@ class HermesApi:
         """Raise unless the server is reachable and accepts the key."""
         await self._call("GET", "/v1/models", timeout=10)
 
-    async def ask(
+    async def start(
         self,
         text: str,
         *,
-        conversation: str,
+        session_id: str,
         instructions: str,
+        turn_id: str,
         model: str = "",
         session_key: str = "",
-        timeout: float,
     ) -> str:
-        """Run one agent turn and return the final spoken text."""
+        """Start one agent turn and return its run ID."""
         body: dict[str, Any] = {
             "input": text,
-            "conversation": conversation,
+            "session_id": session_id,
             "instructions": instructions,
-            "store": True,
         }
         if model:
             body["model"] = model
-        headers = {"X-Hermes-Session-Key": session_key} if session_key else {}
+        headers = {"Idempotency-Key": turn_id}
+        if session_key:
+            headers["X-Hermes-Session-Key"] = session_key
         data = await self._call(
-            "POST", "/v1/responses", json=body, headers=headers, timeout=timeout
+            "POST", "/v1/runs", json=body, headers=headers, timeout=30
         )
-        return last_message(data)
+        run_id = data.get("run_id") if isinstance(data, dict) else None
+        if not isinstance(run_id, str) or not run_id:
+            raise HermesError("Hermes accepted the run without a run_id")
+        return run_id
+
+    async def result(self, run_id: str) -> str:
+        """Wait for the run to end and return its final text."""
+        while True:
+            data = await self._call("GET", f"/v1/runs/{run_id}", timeout=30)
+            status = data.get("status") if isinstance(data, dict) else None
+            if status == "completed":
+                output = data.get("output")
+                return output.strip() if isinstance(output, str) else ""
+            if status in ("cancelled", "interrupted"):
+                raise HermesCancelled(status)
+            if status == "failed":
+                raise HermesError(f"run failed: {data.get('error')}")
+            await asyncio.sleep(POLL_SECONDS)
+
+    async def stop(self, run_id: str) -> str:
+        """Ask the server to interrupt the run; returns its new status."""
+        data = await self._call("POST", f"/v1/runs/{run_id}/stop", timeout=10)
+        return str(data.get("status")) if isinstance(data, dict) else ""
 
     async def _call(
         self,
@@ -84,20 +117,3 @@ class HermesApi:
                 return data
         except (aiohttp.ClientError, TimeoutError) as err:
             raise HermesUnavailable(repr(err)) from err
-
-
-def last_message(data: Any) -> str:
-    """Text of the last assistant message; earlier items are tool calls."""
-    items = data.get("output") if isinstance(data, dict) else None
-    for item in reversed(items if isinstance(items, list) else []):
-        if not isinstance(item, dict) or item.get("type") != "message":
-            continue
-        content = item.get("content")
-        text = "".join(
-            part.get("text") or ""
-            for part in (content if isinstance(content, list) else [])
-            if isinstance(part, dict) and part.get("type") in ("output_text", "text")
-        ).strip()
-        if text:
-            return text
-    return ""
