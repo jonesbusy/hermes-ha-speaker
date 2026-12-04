@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Se connecter à Hermes",
+        "description": "Serveur API de la passerelle Hermes, par exemple http://192.168.1.10:8642, et sa clé API_SERVER_KEY.",
+        "data": {
+          "url": "URL du serveur API",
+          "api_key": "Clé d'API"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre Hermes.",
+      "invalid_auth": "Hermes a refusé la clé d'API."
+    },
+    "abort": {
+      "already_configured": "Hermes est déjà configuré.",
+      "single_instance_allowed": "Hermes est déjà configuré."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options de l'enceinte Hermes",
+        "data": {
+          "prompt": "Instructions vocales",
+          "model": "Modèle",
+          "session_key": "Clé de session mémoire",
+          "handoff_seconds": "Relais après",
+          "handoff_message": "Message de relais",
+          "reset_phrases": "Phrases pour recommencer",
+          "cancel_phrases": "Phrases d'annulation",
+          "idle_minutes": "Nouvelle conversation après",
+          "timeout_seconds": "Temps de réponse maximal"
+        },
+        "data_description": {
+          "model": "Vide: modèle par défaut de la passerelle.",
+          "session_key": "Envoyée comme X-Hermes-Session-Key. Vide: désactivée.",
+          "handoff_seconds": "Dire le message de relais si Hermes n'a pas encore répondu, puis annoncer la réponse plus tard. 0: attendre.",
+          "handoff_message": "Vide: message français par défaut.",
+          "reset_phrases": "Séparées par des virgules. Casse, accents et ponctuation ignorés. Vide: désactivé.",
+          "cancel_phrases": "Séparées par des virgules. Annule une requête encore en cours après le relais. Vide: désactivé.",
+          "idle_minutes": "Minutes sans parler avant une nouvelle conversation. 0: désactivé."
+        }
+      }
+    }
+  }
+}

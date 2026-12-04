@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Hermes",
+        "description": "Hermes gateway API server, e.g. http://192.168.1.10:8642, and its API_SERVER_KEY.",
+        "data": {
+          "url": "API server URL",
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach Hermes.",
+      "invalid_auth": "Hermes rejected the API key."
+    },
+    "abort": {
+      "already_configured": "Hermes is already set up.",
+      "single_instance_allowed": "Hermes is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hermes speaker options",
+        "data": {
+          "prompt": "Voice instructions",
+          "model": "Model",
+          "session_key": "Memory session key",
+          "handoff_seconds": "Hand-off after",
+          "handoff_message": "Hand-off message",
+          "reset_phrases": "Start-over phrases",
+          "cancel_phrases": "Cancel phrases",
+          "idle_minutes": "New conversation after",
+          "timeout_seconds": "Maximum response time"
+        },
+        "data_description": {
+          "model": "Empty uses the gateway's default model.",
+          "session_key": "Sent as X-Hermes-Session-Key. Empty turns it off.",
+          "handoff_seconds": "Say the hand-off message if Hermes hasn't answered by then, and announce the answer later. 0 waits.",
+          "handoff_message": "Empty uses the default French message.",
+          "reset_phrases": "Comma-separated. Case, accents and punctuation are ignored. Empty turns it off.",
+          "cancel_phrases": "Comma-separated. Cancels a request still running after the hand-off. Empty turns it off.",
+          "idle_minutes": "Minutes without talking before a fresh conversation. 0 turns it off."
+        }
+      }
+    }
+  }
+}

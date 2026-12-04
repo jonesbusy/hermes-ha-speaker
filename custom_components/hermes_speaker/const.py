@@ -1,0 +1,46 @@
+"""Option keys, defaults and the French text spoken on the speaker."""
+
+DOMAIN = "hermes_speaker"
+
+URL = "url"
+API_KEY = "api_key"
+
+PROMPT = "prompt"
+MODEL = "model"
+SESSION_KEY = "session_key"
+HANDOFF_SECONDS = "handoff_seconds"
+HANDOFF_MESSAGE = "handoff_message"
+RESET_PHRASES = "reset_phrases"
+CANCEL_PHRASES = "cancel_phrases"
+IDLE_MINUTES = "idle_minutes"
+TIMEOUT_SECONDS = "timeout_seconds"
+
+DEFAULTS = {
+    PROMPT: (
+        "Tu réponds par une enceinte connectée. Ta réponse est lue à voix "
+        "haute: une à trois phrases courtes, en français, sans markdown, "
+        "listes, liens ni emoji. Termine par une question seulement si tu as "
+        "besoin d'une réponse de l'utilisateur."
+    ),
+    MODEL: "",
+    SESSION_KEY: "homeassistant:speaker",
+    HANDOFF_SECONDS: 8,
+    HANDOFF_MESSAGE: "Je travaille dessus, un instant.",
+    RESET_PHRASES: (
+        "recommencer, on recommence, nouvelle conversation, repartons à zéro"
+    ),
+    CANCEL_PHRASES: "annule, annuler, annule ça, laisse tomber, oublie ça",
+    IDLE_MINUTES: 20,
+    TIMEOUT_SECONDS: 600,
+}
+
+# Assist drops a voice turn after about 30 seconds.
+MAX_HANDOFF_SECONDS = 29
+
+SAY_RESET = "D'accord, on recommence."
+SAY_CANCELLED = "D'accord, j'annule."
+SAY_NOTHING_TO_CANCEL = "Il n'y a rien à annuler."
+SAY_EMPTY = "Hermes n'a rien répondu."
+SAY_AUTH = "Hermes a refusé la clé d'API."
+SAY_UNREACHABLE = "Désolé, je n'arrive pas à joindre Hermes."
+SAY_FAILED = "Désolé, Hermes a rencontré un problème."
