@@ -39,7 +39,7 @@
           "session_key": "Sent as X-Hermes-Session-Key. Empty turns it off.",
           "handoff_seconds": "Say the hand-off message if Hermes hasn't answered by then, and announce the answer later. 0 waits.",
           "handoff_message": "Empty uses the default French message.",
-          "reset_phrases": "Comma-separated. Case, accents and punctuation are ignored. Empty turns it off.",
+          "reset_phrases": "Comma-separated. Case, accents, punctuation and spaces are ignored. Empty turns it off.",
           "cancel_phrases": "Comma-separated. Cancels a request still running after the hand-off. Empty turns it off.",
           "idle_minutes": "Minutes without talking before a fresh conversation. 0 turns it off."
         }

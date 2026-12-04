@@ -17,7 +17,8 @@ speaker, French, and no other connected devices.
 - "Annule" or "laisse tomber" stops a request that is still running, on the Hermes side too.
 - A new question replaces one that is still running; the old answer is never spoken.
 - "On recommence" or "nouvelle conversation" starts a fresh Hermes conversation.
-- Phrase matching ignores case, accents and punctuation.
+- Phrase matching ignores case, accents, punctuation, spaces, doubled letters and a final
+  "e" or "s", so speech-to-text spellings like "A nul !" still match "annule".
 
 ## How it works
 
@@ -51,7 +52,7 @@ for the answer instead.
 ### Cancel
 
 After a hand-off, say one of the cancel phrases (default: "annule", "annuler", "annule ça",
-"laisse tomber", "oublie ça"). The running Hermes run is stopped on the server
+"laisse tomber", "oublie ça", "stop", "arrête"). The running Hermes run is stopped on the server
 (`POST /v1/runs/{id}/stop`, which interrupts the agent and its background processes), and
 the speaker says "D'accord, j'annule." (or "Il n'y a rien à annuler."). The conversation
 goes on. The turn is marked stale before the stop is sent, so its answer is never spoken,
@@ -63,7 +64,7 @@ Limits:
 - Before the hand-off the speaker is busy and can't hear you. Lower the hand-off time if you
   want to be able to cancel sooner.
 - With **Prefer handling commands locally** on, Home Assistant may answer some short words
-  itself before they reach this integration. That's why "stop" is not a default phrase.
+  such as "stop" itself before they reach this integration.
 
 ### Start over
 

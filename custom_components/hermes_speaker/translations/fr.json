@@ -39,7 +39,7 @@
           "session_key": "Envoyée comme X-Hermes-Session-Key. Vide: désactivée.",
           "handoff_seconds": "Dire le message de relais si Hermes n'a pas encore répondu, puis annoncer la réponse plus tard. 0: attendre.",
           "handoff_message": "Vide: message français par défaut.",
-          "reset_phrases": "Séparées par des virgules. Casse, accents et ponctuation ignorés. Vide: désactivé.",
+          "reset_phrases": "Séparées par des virgules. Casse, accents, ponctuation et espaces ignorés. Vide: désactivé.",
           "cancel_phrases": "Séparées par des virgules. Annule une requête encore en cours après le relais. Vide: désactivé.",
           "idle_minutes": "Minutes sans parler avant une nouvelle conversation. 0: désactivé."
         }

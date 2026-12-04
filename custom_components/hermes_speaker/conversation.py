@@ -315,10 +315,14 @@ def _speakable(text: str) -> str:
 
 
 def _plain(text: str) -> str:
-    """Lowercase, no accents, no punctuation: "Annule !" -> "annule"."""
+    """How a short phrase sounds, roughly, so speech-to-text spellings match.
+
+    No case, accents, punctuation or spaces, doubled letters merged and a
+    final "e" or "s" dropped: "Annule !", "a nul" and "A nulle" -> "anul".
+    """
     decomposed = unicodedata.normalize("NFKD", text.lower())
-    letters = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return " ".join(re.sub(r"[^\w]+", " ", letters).split())
+    letters = "".join(c for c in decomposed if c.isalnum())
+    return re.sub(r"(.)\1+", r"\1", letters).rstrip("es")
 
 
 def _phrases(option: str) -> set[str]:

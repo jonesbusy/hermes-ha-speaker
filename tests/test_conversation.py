@@ -310,6 +310,32 @@ async def test_answer_after_a_failed_stop_is_not_spoken(
     assert speaker["start_conversation"] == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["A NUL !", "a nulle", "Annuler.", "Stop !", "Arrête !", "arrete", "Laisse-tomber"],
+)
+async def test_cancel_phrases_as_speech_to_text_writes_them(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, text
+) -> None:
+    hermes = FakeHermes(aioclient_mock, slow=True)
+    await talk(hass, "mes mails")
+    assert spoken(await talk(hass, text)) == SAY_CANCELLED
+    await settle(hass)
+    assert hermes.stopped == ["run_1"]
+
+
+@pytest.mark.parametrize("text", ["Anouk", "Stoppe le minuteur", "T'es non !"])
+async def test_close_words_are_not_cancel(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    text,
+) -> None:
+    FakeHermes(aioclient_mock, "Oui.")
+    await talk(hass, text)
+    assert len(sent(aioclient_mock)) == 1
+
+
 async def test_cancel_word_inside_a_sentence_goes_to_hermes(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:

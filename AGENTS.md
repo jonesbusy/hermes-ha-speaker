@@ -17,7 +17,7 @@ sensor or automation-action features unless the owner asks.
 | Path | Role |
 |---|---|
 | `custom_components/hermes_speaker/__init__.py` | Setup |
-| `.../api.py` | HTTP client for the Hermes Responses API |
+| `.../api.py` | HTTP client for the Hermes runs API (start, poll, stop) |
 | `.../conversation.py` | Agent: instructions, hand-off, cancel, start over |
 | `.../config_flow.py` | Setup and options forms |
 | `.../const.py` | Option keys, `DEFAULTS`, spoken French text |

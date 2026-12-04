@@ -29,7 +29,9 @@ DEFAULTS = {
     RESET_PHRASES: (
         "recommencer, on recommence, nouvelle conversation, repartons à zéro"
     ),
-    CANCEL_PHRASES: "annule, annuler, annule ça, laisse tomber, oublie ça",
+    CANCEL_PHRASES: (
+        "annule, annuler, annule ça, laisse tomber, oublie ça, stop, arrête"
+    ),
     IDLE_MINUTES: 20,
     TIMEOUT_SECONDS: 600,
 }
