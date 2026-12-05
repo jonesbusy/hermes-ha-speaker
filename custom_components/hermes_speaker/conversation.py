@@ -73,7 +73,11 @@ ASK_SECONDS = 30
 YES_PHRASES = (
     "oui, ouais, ouai, ui, wi, yes, yep, ok, okay, d'accord, vas-y, allez, "
     "allez-y, bien sûr, volontiers, exactement, absolument, carrément, "
-    "c'est ça, fais-le, go, je veux bien"
+    "c'est ça, fais-le, go, je veux bien, oui bien sûr, ok bien sûr, "
+    "d'accord vas-y, oui vas-y, ok vas-y, oui oui, bien entendu, évidemment, "
+    "tout à fait, mais oui, bah oui, c'est parti, ça marche, parfait, super, "
+    "c'est bon, avec plaisir, on y va, oui c'est ça, ok parfait, "
+    "d'accord ça marche, oui je veux bien"
 )
 # Cancel words added to the configured ones, including speech-to-text spellings.
 EXTRA_CANCEL_PHRASES = (
@@ -472,16 +476,41 @@ NO_WORDS = frozenset(
 
 
 def _says_yes(text: str, cancel_option: str) -> bool:
-    """Answer to "tu veux que j'annule ?": a yes or cancel word, and no "pas"."""
-    words = set(_words(text))
-    if words & NO_WORDS:
+    """Answer to "tu veux que j'annule ?": a whole yes sentence, and no "pas".
+
+    A yes sentence is made of yes or cancel phrases, with fillers allowed between.
+    "ok et la météo" is not one: "et" is neither a phrase nor a filler.
+    """
+    words = tuple(_words(text))
+    if set(words) & NO_WORDS:
         return False
-    yes = _phrases(YES_PHRASES) | _phrases(cancel_option)
-    return (
-        bool(words & yes)
-        or _command(text, YES_PHRASES)
-        or _command(text, cancel_option)
-    )
+    phrases = _phrase_words(f"{YES_PHRASES},{cancel_option}")
+    return _made_of_phrases(words, phrases)
+
+
+def _made_of_phrases(
+    words: tuple[str, ...], phrases: tuple[tuple[str, ...], ...]
+) -> bool:
+    """True when the words are phrases, fillers allowed between, and at least one phrase."""
+    seen: set[tuple[int, bool]] = set()
+
+    def walk(i: int, used: bool) -> bool:
+        if i == len(words):
+            return used
+        if (i, used) in seen:
+            return False
+        seen.add((i, used))
+        for phrase in phrases:
+            if words[i : i + len(phrase)] == phrase and walk(i + len(phrase), True):
+                return True
+        return words[i] in FILLERS and walk(i + 1, used)
+
+    return walk(0, False)
+
+
+def _phrase_words(option: str) -> tuple[tuple[str, ...], ...]:
+    phrases = (tuple(_words(s)) for s in option.split(","))
+    return tuple(p for p in phrases if p)
 
 
 def _command(text: str, option: str) -> bool:

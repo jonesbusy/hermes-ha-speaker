@@ -19,6 +19,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from custom_components.hermes_speaker import conversation as agent
 from custom_components.hermes_speaker.const import (
+    CANCEL_PHRASES,
     DEFAULTS,
     HANDOFF_MESSAGE,
     MODEL,
@@ -306,6 +307,38 @@ async def test_new_question_asks_before_replacing_the_running_one(
     assert second["input"] == "et la météo ?"
     # The conversation goes on, only the old run is dropped.
     assert first["session_id"] == second["session_id"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ok bien sûr",
+        "D'accord vas-y",
+        "Oui, bien sûr.",
+        "Ça marche",
+        "Parfait, annule",
+        "Tout à fait",
+        "Bah oui",
+        "Oui je veux bien",
+        "Ok, d'accord, vas-y",
+    ],
+)
+def test_says_yes_to_yes_sentences(text) -> None:
+    assert agent._says_yes(text, DEFAULTS[CANCEL_PHRASES])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ok et la météo à Paris",
+        "allez me chercher la météo",
+        "il fait bien froid dehors",
+        "Non merci",
+        "Oui mais pas maintenant",
+    ],
+)
+def test_says_no_to_sentences_that_are_not_yes(text) -> None:
+    assert not agent._says_yes(text, DEFAULTS[CANCEL_PHRASES])
 
 
 @pytest.mark.parametrize(
