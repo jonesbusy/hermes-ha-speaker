@@ -121,20 +121,19 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         user_input: conversation.ConversationInput,
         chat_log: conversation.ChatLog,
     ) -> conversation.ConversationResult:
-        heard = _plain(user_input.text)
-
+        text = user_input.text
         asked, self._asked = self._asked, None
         if asked is not None and self._still_asked(*asked):
-            if heard in _phrases(YES_PHRASES) or heard in _phrases(
-                self._option(CANCEL_PHRASES)
+            if _command(text, YES_PHRASES) or _command(
+                text, self._option(CANCEL_PHRASES)
             ):
                 return _say(user_input, chat_log, await self._cancel())
-            if heard not in _phrases(self._option(RESET_PHRASES)):
+            if _plain(text) not in _phrases(self._option(RESET_PHRASES)):
                 return _say(user_input, chat_log, SAY_KEEP_GOING)
 
-        if heard in _phrases(self._option(CANCEL_PHRASES)):
+        if _command(text, self._option(CANCEL_PHRASES)):
             return _say(user_input, chat_log, await self._cancel())
-        if heard in _phrases(self._option(RESET_PHRASES)):
+        if _plain(text) in _phrases(self._option(RESET_PHRASES)):
             self._drop()
             self._conversation = _new_name()
             return _say(user_input, chat_log, SAY_RESET)
@@ -383,14 +382,45 @@ def _speakable(text: str) -> str:
 
 
 def _plain(text: str) -> str:
-    """How a short phrase sounds, roughly, so speech-to-text spellings match.
+    """How a phrase sounds, roughly, so speech-to-text spellings match.
 
-    No case, accents, punctuation or spaces, doubled letters merged and a
-    final "e" or "s" dropped: "Annule !", "a nul" and "A nulle" -> "anul".
+    "Annule !", "a nul" and "A nulle" -> "anul".
     """
+    return "".join(_words(text))
+
+
+def _words(text: str) -> list[str]:
+    """Each word as it sounds: see _plain."""
     decomposed = unicodedata.normalize("NFKD", text.lower())
-    letters = "".join(c for c in decomposed if c.isalnum())
-    return re.sub(r"(.)\1+", r"\1", letters).rstrip("es")
+    spaced = "".join(
+        c if c.isalnum() else " " for c in decomposed if not unicodedata.combining(c)
+    )
+    words = (re.sub(r"(.)\1+", r"\1", w).rstrip("es") for w in spaced.split())
+    return [w for w in words if w]
+
+
+# Words that may surround a command: "annule ça, s'il te plaît".
+FILLERS = frozenset(
+    _words(
+        "ça s'il te plaît merci stp la le de tout de suite maintenant vraiment bien cela ce"
+    )
+)
+
+
+def _command(text: str, option: str) -> bool:
+    """True when a phrase from the option is the whole request, give or take fillers."""
+    words = _words(text)
+    for phrase in _phrases(option):
+        for cut in range(1, len(words) + 1):
+            if "".join(words[:cut]) == phrase and all(
+                w in FILLERS for w in words[cut:]
+            ):
+                return True
+            if "".join(words[-cut:]) == phrase and all(
+                w in FILLERS for w in words[:-cut]
+            ):
+                return True
+    return False
 
 
 def _phrases(option: str) -> set[str]:

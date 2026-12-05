@@ -260,6 +260,22 @@ async def test_new_question_asks_before_replacing_the_running_one(
     assert first["session_id"].startswith("homeassistant-speaker-")
 
 
+@pytest.mark.parametrize("yes", ["Oui, merci.", "D'accord", "vas-y"])
+async def test_yes_cancels_the_asked_answer(
+    hass: HomeAssistant,
+    quick_handoff,
+    aioclient_mock: AiohttpClientMocker,
+    speaker,
+    yes,
+) -> None:
+    hermes = FakeHermes(aioclient_mock, slow=True)
+    await talk(hass, "mes mails", satellite_id=SPEAKER)
+    await talk(hass, "et la météo ?", satellite_id=SPEAKER)
+    assert spoken(await talk(hass, yes, satellite_id=SPEAKER)) == SAY_CANCELLED
+    await settle(hass)
+    assert hermes.stopped == ["run_1"]
+
+
 async def test_no_keeps_the_running_answer(
     hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
 ) -> None:
@@ -378,7 +394,18 @@ async def test_cancel_says_so_when_hermes_keeps_running(
 
 @pytest.mark.parametrize(
     "text",
-    ["A NUL !", "a nulle", "Annuler.", "Stop !", "Arrête !", "arrete", "Laisse-tomber"],
+    [
+        "A NUL !",
+        "a nulle",
+        "Annuler.",
+        "Stop !",
+        "Arrête !",
+        "arrete",
+        "Laisse-tomber",
+        "annule ça s'il te plaît",
+        "Stop, merci.",
+        "Laisse tomber tout de suite",
+    ],
 )
 async def test_cancel_phrases_as_speech_to_text_writes_them(
     hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, text
@@ -390,7 +417,10 @@ async def test_cancel_phrases_as_speech_to_text_writes_them(
     assert hermes.stopped == ["run_1"]
 
 
-@pytest.mark.parametrize("text", ["Anouk", "Stoppe le minuteur", "T'es non !"])
+@pytest.mark.parametrize(
+    "text",
+    ["Anouk", "Stoppe le minuteur", "T'es non !", "stop la musique", "annulation"],
+)
 async def test_close_words_are_not_cancel(
     hass: HomeAssistant,
     entry: MockConfigEntry,
