@@ -573,6 +573,22 @@ async def test_close_words_are_not_cancel(
     assert len(sent(aioclient_mock)) == 1
 
 
+async def test_empty_cancel_phrases_turn_cancel_off(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    quick_handoff,
+    aioclient_mock: AiohttpClientMocker,
+    speaker,
+) -> None:
+    hass.config_entries.async_update_entry(entry, options={CANCEL_PHRASES: ""})
+    hermes = FakeHermes(aioclient_mock, slow=True)
+    await talk(hass, "mes mails", satellite_id=SPEAKER)
+    assert spoken(await talk(hass, "stop", satellite_id=SPEAKER)) == SAY_ASK_CANCEL
+    assert hermes.stopped == []
+    hermes.release.set()
+    await settle(hass)
+
+
 async def test_cancel_word_inside_a_sentence_goes_to_hermes(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:

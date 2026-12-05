@@ -231,8 +231,9 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             raise
 
     def _cancel_phrases(self) -> str:
-        # Built-in variants always apply, even with phrases stored in options.
-        return f"{self._option(CANCEL_PHRASES)}, {EXTRA_CANCEL_PHRASES}"
+        # Empty turns cancel off. Otherwise the speech-to-text variants always apply.
+        option = self._option(CANCEL_PHRASES)
+        return f"{option}, {EXTRA_CANCEL_PHRASES}" if option else ""
 
     def _still_asked(self, turn: Turn) -> bool:
         return self._turn is turn and not turn.task.done()
