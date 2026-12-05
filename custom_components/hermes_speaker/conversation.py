@@ -46,6 +46,7 @@ from .const import (
     RESET_PHRASES,
     SAY_ASK_CANCEL,
     SAY_AUTH,
+    SAY_BUSY,
     SAY_CANCEL_UNCONFIRMED,
     SAY_CANCELLED,
     SAY_EMPTY,
@@ -176,6 +177,10 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
                 return _say(user_input, chat_log, SAY_RESET)
 
         if self._turn is not None and not self._turn.task.done():
+            if not self._cancel_phrases():
+                # Cancel is off, so don't offer to cancel.
+                self._turn.log("still running, cancel is off")
+                return _say(user_input, chat_log, SAY_BUSY)
             # Keep the running answer unless the user says so.
             self._asked = (self._turn, time.monotonic(), text)
             self._turn.log("still running, asking whether to cancel")

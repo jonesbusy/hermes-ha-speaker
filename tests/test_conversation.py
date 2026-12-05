@@ -25,6 +25,7 @@ from custom_components.hermes_speaker.const import (
     MODEL,
     SAY_ASK_CANCEL,
     SAY_AUTH,
+    SAY_BUSY,
     SAY_CANCEL_UNCONFIRMED,
     SAY_CANCELLED,
     SAY_EMPTY,
@@ -599,8 +600,11 @@ async def test_empty_cancel_phrases_turn_cancel_off(
     )
     hermes = FakeHermes(aioclient_mock, slow=True)
     await talk(hass, "mes mails", satellite_id=SPEAKER)
-    assert spoken(await talk(hass, "stop", satellite_id=SPEAKER)) == SAY_ASK_CANCEL
+    assert spoken(await talk(hass, "stop", satellite_id=SPEAKER)) == SAY_BUSY
+    # No cancel question was asked, so a yes can't cancel either.
+    assert spoken(await talk(hass, "oui", satellite_id=SPEAKER)) == SAY_BUSY
     assert hermes.stopped == []
+    assert len(sent(aioclient_mock)) == 1
     hermes.release.set()
     await settle(hass)
 

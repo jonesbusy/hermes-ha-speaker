@@ -46,6 +46,7 @@ SAY_CANCELLED = "D'accord, j'annule."
 SAY_NOTHING_TO_CANCEL = "Il n'y a rien à annuler."
 SAY_EMPTY = "Hermes n'a rien répondu."
 SAY_ASK_CANCEL = "Je travaille encore sur ta demande précédente, tu veux que j'annule ?"
+SAY_BUSY = "Je travaille encore sur ta demande précédente. Repose ta question quand ce sera fini."
 SAY_AUTH = "Hermes a refusé la clé d'API."
 SAY_CANCEL_UNCONFIRMED = (
     "J'ai demandé à Hermes de s'arrêter, mais je ne suis pas sûr que ce soit fait."

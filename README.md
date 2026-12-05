@@ -16,7 +16,8 @@ speaker, French, and no other connected devices.
   and announces the answer when it's ready.
 - "Annule" or "laisse tomber" stops a request that is still running, on the Hermes side too.
 - A new question while an earlier one still runs asks whether to cancel it. "Oui" cancels it and
-  asks the new question; "non" keeps the earlier answer, which is then spoken as usual.
+  asks the new question; "non" keeps the earlier answer, which is then spoken as usual. With
+  cancel off, the speaker only says it is still busy.
 - "On recommence" or "nouvelle conversation" starts a fresh Hermes conversation.
 - Phrase matching ignores case, accents, punctuation, spaces, doubled letters and a final
   "e" or "s", so speech-to-text spellings like "A nul !" still match "annule".
