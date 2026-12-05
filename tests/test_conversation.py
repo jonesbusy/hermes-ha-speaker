@@ -249,20 +249,30 @@ async def test_new_question_asks_before_replacing_the_running_one(
     assert asked.continue_conversation is True
     assert hermes.stopped == []
 
-    assert spoken(await talk(hass, "oui", satellite_id=SPEAKER)) == SAY_CANCELLED
-    await settle(hass)
-    assert hermes.stopped == ["run_1"]
+    # Yes: the old answer is dropped and the waiting question is asked.
+    said = await talk(hass, "oui", satellite_id=SPEAKER)
+    assert spoken(said) == DEFAULTS[HANDOFF_MESSAGE]
     hermes.release.set()
     await settle(hass)
-    assert speaker["announce"] == []
+    assert hermes.stopped == ["run_1"]
+    assert [c.data["message"] for c in speaker["announce"]] == ["Il fait beau."]
+    first, second = sent(aioclient_mock)
+    assert second["input"] == "et la météo ?"
     # The conversation goes on, only the old run is dropped.
-    (first,) = sent(aioclient_mock)  # the question was never started
-    assert first["session_id"].startswith("homeassistant-speaker-")
+    assert first["session_id"] == second["session_id"]
 
 
 @pytest.mark.parametrize(
     "yes",
-    ["Oui, merci.", "D'accord", "vas-y", "Oui, annule.", "Oui oui", "ok annule-la"],
+    [
+        "Oui, merci.",
+        "D'accord",
+        "vas-y",
+        "Oui, annule.",
+        "Oui oui",
+        "ok annule-la",
+        "Yes",
+    ],
 )
 async def test_yes_cancels_the_asked_answer(
     hass: HomeAssistant,
@@ -274,9 +284,11 @@ async def test_yes_cancels_the_asked_answer(
     hermes = FakeHermes(aioclient_mock, slow=True)
     await talk(hass, "mes mails", satellite_id=SPEAKER)
     await talk(hass, "et la météo ?", satellite_id=SPEAKER)
-    assert spoken(await talk(hass, yes, satellite_id=SPEAKER)) == SAY_CANCELLED
+    await talk(hass, yes, satellite_id=SPEAKER)
+    hermes.release.set()
     await settle(hass)
     assert hermes.stopped == ["run_1"]
+    assert sent(aioclient_mock)[1]["input"] == "et la météo ?"
 
 
 async def test_no_keeps_the_running_answer(

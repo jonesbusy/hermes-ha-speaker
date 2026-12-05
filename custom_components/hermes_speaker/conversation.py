@@ -9,7 +9,7 @@ only on a reset phrase or after a quiet period.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 import re
 import time
@@ -66,7 +66,7 @@ WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanc
 STOP_WAIT_SECONDS = 5
 # How long a "do you want me to cancel?" question waits for yes or no.
 ASK_SECONDS = 30
-YES_PHRASES = "oui, ouais, vas-y, d'accord, ok"
+YES_PHRASES = "oui, ouais, vas-y, d'accord, ok, yes"
 
 
 async def async_setup_entry(
@@ -108,7 +108,8 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         self._generation = 0
         self._turn: Turn | None = None
         # The turn we asked to cancel, and when we asked.
-        self._asked: tuple[Turn, float] | None = None
+        # The turn we asked to cancel, when we asked, and the new question.
+        self._asked: tuple[Turn, float, str] | None = None
 
     def _option(self, key: str):
         return self.entry.options.get(key, DEFAULTS[key])
@@ -123,25 +124,34 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
     ) -> conversation.ConversationResult:
         text = user_input.text
         asked, self._asked = self._asked, None
-        if asked is not None and self._still_asked(*asked):
+        replacing = False
+        if asked is not None and time.monotonic() - asked[1] <= ASK_SECONDS:
+            old, _, pending = asked
             if _says_yes(text, self._option(CANCEL_PHRASES)):
-                asked[0].log("answered yes to the cancel question")
-                return _say(user_input, chat_log, await self._cancel())
-            if _plain(text) not in _phrases(self._option(RESET_PHRASES)):
-                asked[0].log("answered no to the cancel question")
+                # Yes: drop the old answer and ask the waiting question.
+                old.log("answered yes, replacing it with the waiting question")
+                if self._turn is old:
+                    self._drop()
+                user_input = replace(user_input, text=pending)
+                replacing = True
+            elif self._still_asked(old) and _plain(text) not in _phrases(
+                self._option(RESET_PHRASES)
+            ):
+                old.log("answered no to the cancel question")
                 return _say(user_input, chat_log, SAY_KEEP_GOING)
 
-        if _command(text, self._option(CANCEL_PHRASES)):
-            _LOGGER.debug("cancel phrase heard")
-            return _say(user_input, chat_log, await self._cancel())
-        if _plain(text) in _phrases(self._option(RESET_PHRASES)):
-            self._drop()
-            self._conversation = _new_name()
-            return _say(user_input, chat_log, SAY_RESET)
+        if not replacing:
+            if _command(text, self._option(CANCEL_PHRASES)):
+                _LOGGER.debug("cancel phrase heard")
+                return _say(user_input, chat_log, await self._cancel())
+            if _plain(text) in _phrases(self._option(RESET_PHRASES)):
+                self._drop()
+                self._conversation = _new_name()
+                return _say(user_input, chat_log, SAY_RESET)
 
         if self._turn is not None and not self._turn.task.done():
             # Keep the running answer unless the user says so.
-            self._asked = (self._turn, time.monotonic())
+            self._asked = (self._turn, time.monotonic(), text)
             self._turn.log("still running, asking whether to cancel")
             return _say(user_input, chat_log, SAY_ASK_CANCEL)
         self._drop()
@@ -201,12 +211,8 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             await self._stop(turn)
             raise
 
-    def _still_asked(self, turn: Turn, asked_at: float) -> bool:
-        return (
-            self._turn is turn
-            and not turn.task.done()
-            and time.monotonic() - asked_at <= ASK_SECONDS
-        )
+    def _still_asked(self, turn: Turn) -> bool:
+        return self._turn is turn and not turn.task.done()
 
     def _detach(self) -> Turn | None:
         """Forget the active turn, if any; its answer will not be spoken."""
