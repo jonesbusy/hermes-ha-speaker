@@ -70,7 +70,18 @@ STOP_WAIT_SECONDS = 5
 PROGRESS_SECONDS = 15
 # How long a "do you want me to cancel?" question waits for yes or no.
 ASK_SECONDS = 30
-YES_PHRASES = "oui, ouais, vas-y, d'accord, ok, yes"
+YES_PHRASES = (
+    "oui, ouais, ouai, ui, wi, yes, yep, ok, okay, d'accord, vas-y, allez, "
+    "allez-y, bien sûr, volontiers, exactement, absolument, carrément, "
+    "c'est ça, fais-le, go, je veux bien"
+)
+# Cancel words added to the configured ones, including speech-to-text spellings.
+EXTRA_CANCEL_PHRASES = (
+    "annulez, annulons, annule tout, annule-le, annule-la, un nul, à nul, "
+    "arrêtez, arrête ça, arrête tout, stoppe, stop stop, cancel, "
+    "ça suffit, tais-toi, taisez-vous, chut, laisse, oublie, "
+    "oublie ça, pas besoin, plus besoin, abandonne, laisse béton"
+)
 
 
 async def async_setup_entry(
@@ -131,7 +142,7 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         replacing = False
         if asked is not None and time.monotonic() - asked[1] <= ASK_SECONDS:
             old, _, pending = asked
-            if _says_yes(text, self._option(CANCEL_PHRASES)):
+            if _says_yes(text, self._cancel_phrases()):
                 # Yes: drop the old answer and ask the waiting question.
                 old.log("answered yes, replacing it with the waiting question")
                 if self._turn is old:
@@ -145,7 +156,7 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
                 return _say(user_input, chat_log, SAY_KEEP_GOING)
 
         if not replacing:
-            if _command(text, self._option(CANCEL_PHRASES)):
+            if _command(text, self._cancel_phrases()):
                 _LOGGER.debug("cancel phrase heard")
                 return _say(user_input, chat_log, await self._cancel())
             if _plain(text) in _phrases(self._option(RESET_PHRASES)):
@@ -214,6 +225,10 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             turn.log("timed out")
             await self._stop(turn)
             raise
+
+    def _cancel_phrases(self) -> str:
+        # Built-in variants always apply, even with phrases stored in options.
+        return f"{self._option(CANCEL_PHRASES)}, {EXTRA_CANCEL_PHRASES}"
 
     def _still_asked(self, turn: Turn) -> bool:
         return self._turn is turn and not turn.task.done()
@@ -446,14 +461,18 @@ FILLERS = frozenset(
     _words(
         "ça s'il te plaît vous merci stp la le de tout suite maintenant vraiment "
         "bien cela ce oui ma ta mon ton cette demande question recherche "
-        "précédente requête hermes"
+        "précédente requête hermes ok okay nabu hé hey euh bon alors en fait "
+        "non svp plait sil vou"
     )
 )
-NO_WORDS = frozenset(_words("non nan pas continue attends"))
+# These keep the running answer; "non" alone also does, as it is no yes.
+NO_WORDS = frozenset(
+    _words("pas nan no continue continuez attends attendez garde garde-le finis")
+)
 
 
 def _says_yes(text: str, cancel_option: str) -> bool:
-    """Answer to "tu veux que j'annule ?": any yes or cancel word, and no "non"."""
+    """Answer to "tu veux que j'annule ?": a yes or cancel word, and no "pas"."""
     words = set(_words(text))
     if words & NO_WORDS:
         return False

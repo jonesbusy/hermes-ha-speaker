@@ -318,6 +318,12 @@ async def test_new_question_asks_before_replacing_the_running_one(
         "Oui oui",
         "ok annule-la",
         "Yes",
+        "Ouais ouais",
+        "Bien sûr.",
+        "Vas-y, annule.",
+        "Non, annule.",
+        "Oui, laisse tomber.",
+        "Exactement",
     ],
 )
 async def test_yes_cancels_the_asked_answer(
@@ -335,6 +341,25 @@ async def test_yes_cancels_the_asked_answer(
     await settle(hass)
     assert hermes.stopped == ["run_1"]
     assert sent(aioclient_mock)[1]["input"] == "et la météo ?"
+
+
+@pytest.mark.parametrize(
+    "no", ["Non.", "Nan, continue.", "Non merci", "Attends", "N'annule pas", "Garde-le"]
+)
+async def test_no_answers_keep_the_running_answer(
+    hass: HomeAssistant,
+    quick_handoff,
+    aioclient_mock: AiohttpClientMocker,
+    speaker,
+    no,
+) -> None:
+    hermes = FakeHermes(aioclient_mock, slow=True)
+    await talk(hass, "mes mails", satellite_id=SPEAKER)
+    await talk(hass, "et la météo ?", satellite_id=SPEAKER)
+    assert spoken(await talk(hass, no, satellite_id=SPEAKER)) == SAY_KEEP_GOING
+    hermes.release.set()
+    await settle(hass)
+    assert hermes.stopped == []
 
 
 async def test_no_keeps_the_running_answer(
@@ -469,6 +494,17 @@ async def test_cancel_says_so_when_hermes_keeps_running(
         "Annule ma demande.",
         "Annule la recherche précédente",
         "Hermes, stop.",
+        "Ok Nabu, annule.",
+        "Euh, annule.",
+        "Annulez !",
+        "Un nul.",
+        "Arrête tout.",
+        "Ça suffit.",
+        "Tais-toi.",
+        "Oublie.",
+        "Non, annule.",
+        "Cancel",
+        "Pas besoin, merci.",
     ],
 )
 async def test_cancel_phrases_as_speech_to_text_writes_them(
@@ -483,7 +519,15 @@ async def test_cancel_phrases_as_speech_to_text_writes_them(
 
 @pytest.mark.parametrize(
     "text",
-    ["Anouk", "Stoppe le minuteur", "T'es non !", "stop la musique", "annulation"],
+    [
+        "Anouk",
+        "Stoppe le minuteur",
+        "T'es non !",
+        "stop la musique",
+        "annulation",
+        "Oublie pas le pain",
+        "C'est bon pour demain ?",
+    ],
 )
 async def test_close_words_are_not_cancel(
     hass: HomeAssistant,
