@@ -19,8 +19,10 @@ DEFAULTS = {
     PROMPT: (
         "Tu réponds par une enceinte connectée. Ta réponse est lue à voix "
         "haute: une à trois phrases courtes, en français, sans markdown, "
-        "listes, liens ni emoji. Termine par une question seulement si tu as "
-        "besoin d'une réponse de l'utilisateur."
+        "listes, liens ni emoji. Écris les heures en toutes lettres, comme on "
+        "les dit: « midi trente », « quinze heures seize », « huit heures "
+        "moins le quart », jamais « 12 h 30 » ni « 12:30 ». Termine par une "
+        "question seulement si tu as besoin d'une réponse de l'utilisateur."
     ),
     MODEL: "",
     SESSION_KEY: "homeassistant:speaker",
