@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, replace
 import logging
+import random
 import re
 import time
 import unicodedata
@@ -51,6 +52,7 @@ from .const import (
     SAY_FAILED,
     SAY_KEEP_GOING,
     SAY_NOTHING_TO_CANCEL,
+    SAY_PROGRESS,
     SAY_RESET,
     SAY_TOO_LONG,
     SAY_UNREACHABLE,
@@ -64,6 +66,8 @@ WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanc
 
 # How long Hermes may take to show a stopped run as ended.
 STOP_WAIT_SECONDS = 5
+# How often a handed-off answer that is still running says so.
+PROGRESS_SECONDS = 15
 # How long a "do you want me to cancel?" question waits for yes or no.
 ASK_SECONDS = 30
 YES_PHRASES = "oui, ouais, vas-y, d'accord, ok, yes"
@@ -292,8 +296,34 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             self._announce(turn, satellite), name=f"hermes late answer {turn.id}"
         )
 
+    async def _report_progress(self, turn: Turn, satellite: str | None) -> None:
+        """Say a short "still working" line every PROGRESS_SECONDS until done."""
+        last = None
+        while True:
+            done, _ = await asyncio.wait({turn.task}, timeout=PROGRESS_SECONDS)
+            if done or turn.stale or self._turn is not turn:
+                return
+            if self._asked is not None or not satellite:
+                continue  # the mic waits for yes or no; don't talk over it
+            state = self.hass.states.get(satellite)
+            features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) if state else 0
+            if not features & AssistSatelliteEntityFeature.ANNOUNCE:
+                return
+            last = random.choice([s for s in SAY_PROGRESS if s != last])
+            turn.log("still running, saying so")
+            try:
+                await self.hass.services.async_call(
+                    "assist_satellite",
+                    "announce",
+                    {"entity_id": satellite, "message": last},
+                    blocking=True,
+                )
+            except HomeAssistantError as err:
+                turn.log("progress announce failed: %r", err)
+
     async def _announce(self, turn: Turn, satellite: str | None) -> None:
         """Speak a late answer, unless the turn was dropped meanwhile."""
+        await self._report_progress(turn, satellite)
         try:
             text = _speakable(await turn.task) or SAY_EMPTY
         except asyncio.CancelledError:

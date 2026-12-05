@@ -51,4 +51,13 @@ SAY_CANCEL_UNCONFIRMED = (
 SAY_TOO_LONG = "Hermes met trop de temps à répondre."
 SAY_UNREACHABLE = "Désolé, je n'arrive pas à joindre Hermes."
 SAY_FAILED = "Désolé, Hermes a rencontré un problème."
+# Spoken in turn while a handed-off answer is still running.
+SAY_PROGRESS = (
+    "Je travaille toujours dessus.",
+    "Je cherche encore, un instant.",
+    "Ça prend plus de temps que prévu, je continue.",
+    "Toujours en cours, merci de patienter.",
+    "Je n'ai pas encore fini, encore un moment.",
+    "Je suis toujours sur ta demande.",
+)
 SAY_KEEP_GOING = "D'accord, je continue. Repose ta question quand ce sera fini."

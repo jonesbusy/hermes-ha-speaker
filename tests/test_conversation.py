@@ -30,6 +30,7 @@ from custom_components.hermes_speaker.const import (
     SAY_FAILED,
     SAY_KEEP_GOING,
     SAY_NOTHING_TO_CANCEL,
+    SAY_PROGRESS,
     SAY_RESET,
     SAY_TOO_LONG,
     SAY_UNREACHABLE,
@@ -185,6 +186,36 @@ async def test_slow_answer_is_handed_off_then_announced(
     hermes.release.set()
     await settle(hass)
     assert speaker["announce"][0].data["message"] == "Vous avez trois mails."
+
+
+async def test_long_answer_says_it_is_still_working(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
+) -> None:
+    hermes = FakeHermes(aioclient_mock, "Demain, dentiste.", slow=True)
+    with patch.object(agent, "PROGRESS_SECONDS", 0.05):
+        await talk(hass, "mon agenda", satellite_id=SPEAKER)
+        await asyncio.sleep(0.3)
+        hermes.release.set()
+        await settle(hass)
+
+    *progress, answer = [c.data["message"] for c in speaker["announce"]]
+    assert len(progress) >= 2
+    assert set(progress) <= set(SAY_PROGRESS)
+    assert all(a != b for a, b in zip(progress, progress[1:], strict=False))
+    assert answer == "Demain, dentiste."
+
+
+async def test_cancelled_answer_stops_progress(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
+) -> None:
+    hermes = FakeHermes(aioclient_mock, slow=True)
+    with patch.object(agent, "PROGRESS_SECONDS", 0.05):
+        await talk(hass, "mon agenda", satellite_id=SPEAKER)
+        await talk(hass, "annule", satellite_id=SPEAKER)
+        await asyncio.sleep(0.2)
+        hermes.release.set()
+        await settle(hass)
+    assert speaker["announce"] == []
 
 
 async def test_late_question_opens_the_mic(
