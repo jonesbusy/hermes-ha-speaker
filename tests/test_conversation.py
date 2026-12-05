@@ -594,7 +594,9 @@ async def test_empty_cancel_phrases_turn_cancel_off(
     aioclient_mock: AiohttpClientMocker,
     speaker,
 ) -> None:
-    hass.config_entries.async_update_entry(entry, options={CANCEL_PHRASES: ""})
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CANCEL_PHRASES: ""}
+    )
     hermes = FakeHermes(aioclient_mock, slow=True)
     await talk(hass, "mes mails", satellite_id=SPEAKER)
     assert spoken(await talk(hass, "stop", satellite_id=SPEAKER)) == SAY_ASK_CANCEL
