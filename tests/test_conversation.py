@@ -23,11 +23,13 @@ from custom_components.hermes_speaker.const import (
     HANDOFF_MESSAGE,
     MODEL,
     SAY_AUTH,
+    SAY_CANCEL_UNCONFIRMED,
     SAY_CANCELLED,
     SAY_EMPTY,
     SAY_FAILED,
     SAY_NOTHING_TO_CANCEL,
     SAY_RESET,
+    SAY_TOO_LONG,
     SAY_UNREACHABLE,
 )
 
@@ -167,7 +169,7 @@ async def test_timeout_stops_the_run(
         entry, options={"handoff_seconds": 0, "timeout_seconds": 0.05}
     )
     hermes = FakeHermes(aioclient_mock, slow=True)
-    assert spoken(await talk(hass, "mes mails")) == SAY_UNREACHABLE
+    assert spoken(await talk(hass, "mes mails")) == SAY_TOO_LONG
     assert hermes.stopped == ["run_1"]
 
 
@@ -301,13 +303,28 @@ async def test_answer_after_a_failed_stop_is_not_spoken(
 ) -> None:
     hermes = FakeHermes(aioclient_mock, slow=True, stop_status=500)
     await talk(hass, "résume mes mails", satellite_id=SPEAKER)
-    assert spoken(await talk(hass, "annule", satellite_id=SPEAKER)) == SAY_CANCELLED
+    said = await talk(hass, "annule", satellite_id=SPEAKER)
+    assert spoken(said) == SAY_CANCEL_UNCONFIRMED
     await settle(hass)
 
     hermes.release.set()  # Hermes finishes anyway.
     await settle(hass)
     assert speaker["announce"] == []
     assert speaker["start_conversation"] == []
+
+
+async def test_cancel_says_so_when_hermes_keeps_running(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
+) -> None:
+    hermes = FakeHermes(aioclient_mock, slow=True, ignore_stop=True)
+    await talk(hass, "résume mes mails", satellite_id=SPEAKER)
+    with patch.object(agent, "STOP_WAIT_SECONDS", 0.05):
+        said = await talk(hass, "annule", satellite_id=SPEAKER)
+    assert spoken(said) == SAY_CANCEL_UNCONFIRMED
+    await settle(hass)
+    hermes.release.set()
+    await settle(hass)
+    assert speaker["announce"] == []
 
 
 @pytest.mark.parametrize(

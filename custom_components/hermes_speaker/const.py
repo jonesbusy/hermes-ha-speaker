@@ -44,5 +44,9 @@ SAY_CANCELLED = "D'accord, j'annule."
 SAY_NOTHING_TO_CANCEL = "Il n'y a rien à annuler."
 SAY_EMPTY = "Hermes n'a rien répondu."
 SAY_AUTH = "Hermes a refusé la clé d'API."
+SAY_CANCEL_UNCONFIRMED = (
+    "J'ai demandé à Hermes de s'arrêter, mais je ne suis pas sûr que ce soit fait."
+)
+SAY_TOO_LONG = "Hermes met trop de temps à répondre."
 SAY_UNREACHABLE = "Désolé, je n'arrive pas à joindre Hermes."
 SAY_FAILED = "Désolé, Hermes a rencontré un problème."

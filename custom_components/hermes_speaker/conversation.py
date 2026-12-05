@@ -25,7 +25,15 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from . import HermesEntry
-from .api import HermesAuthError, HermesCancelled, HermesError, HermesUnavailable
+from .api import (
+    POLL_SECONDS,
+    TERMINAL,
+    HermesApi,
+    HermesAuthError,
+    HermesCancelled,
+    HermesError,
+    HermesUnavailable,
+)
 from .const import (
     CANCEL_PHRASES,
     DEFAULTS,
@@ -36,11 +44,13 @@ from .const import (
     PROMPT,
     RESET_PHRASES,
     SAY_AUTH,
+    SAY_CANCEL_UNCONFIRMED,
     SAY_CANCELLED,
     SAY_EMPTY,
     SAY_FAILED,
     SAY_NOTHING_TO_CANCEL,
     SAY_RESET,
+    SAY_TOO_LONG,
     SAY_UNREACHABLE,
     SESSION_KEY,
     TIMEOUT_SECONDS,
@@ -49,6 +59,9 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+
+# How long Hermes may take to show a stopped run as ended.
+STOP_WAIT_SECONDS = 5
 
 
 async def async_setup_entry(
@@ -104,12 +117,7 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         heard = _plain(user_input.text)
 
         if heard in _phrases(self._option(CANCEL_PHRASES)):
-            cancelled = self._drop()
-            return _say(
-                user_input,
-                chat_log,
-                SAY_CANCELLED if cancelled else SAY_NOTHING_TO_CANCEL,
-            )
+            return _say(user_input, chat_log, await self._cancel())
         if heard in _phrases(self._option(RESET_PHRASES)):
             self._drop()
             self._conversation = _new_name()
@@ -173,30 +181,52 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             await self._stop(turn)
             raise
 
-    def _drop(self) -> bool:
-        """Stop the active turn, if any; its answer will not be spoken."""
+    def _detach(self) -> Turn | None:
+        """Forget the active turn, if any; its answer will not be spoken."""
         turn, self._turn = self._turn, None
-        if turn is None:
-            return False
-        # Stale first, so an answer arriving during the stop is never spoken.
-        turn.stale = True
-        turn.log("dropped")
-        if turn.run_id is not None:
+        if turn is not None:
+            # Stale first, so an answer arriving during the stop is never spoken.
+            turn.stale = True
+            turn.log("dropped")
+        return turn
+
+    def _drop(self) -> None:
+        turn = self._detach()
+        if turn is not None and turn.run_id is not None:
             # Otherwise _run stops it as soon as Hermes returns the run ID.
             self.hass.async_create_background_task(
                 self._stop(turn), name=f"hermes stop {turn.id}"
             )
-        return True
 
-    async def _stop(self, turn: Turn) -> None:
-        try:
-            status = await self.entry.runtime_data.stop(turn.run_id)
-        except HermesError as err:
-            turn.log("stop failed, answer suppressed locally: %r", err)
-        else:
+    async def _cancel(self) -> str:
+        """Stop the active turn and return what to say about it."""
+        turn = self._detach()
+        if turn is None:
+            return SAY_NOTHING_TO_CANCEL
+        if turn.run_id is None:
+            # _run stops the run as soon as Hermes accepts it.
+            return SAY_CANCELLED
+        return SAY_CANCELLED if await self._stop(turn) else SAY_CANCEL_UNCONFIRMED
+
+    async def _stop(self, turn: Turn) -> bool:
+        """Ask Hermes to stop the run. True once Hermes reports it has ended."""
+        api = self.entry.runtime_data
+        confirmed = False
+        for attempt in (1, 2):
+            try:
+                status = await api.stop(turn.run_id)
+            except HermesError as err:
+                turn.log("stop attempt %d failed: %r", attempt, err)
+                continue
             turn.log("stop requested, server status %s", status)
+            confirmed = await _wait_for_end(api, turn.run_id)
+            if confirmed:
+                break
+        if not confirmed:
+            turn.log("stop not confirmed")
         if turn.task is not None and turn.task is not asyncio.current_task():
             turn.task.cancel()
+        return confirmed
 
     def _release(self, turn: Turn) -> None:
         if self._turn is turn:
@@ -218,7 +248,9 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         _LOGGER.warning("Hermes request failed: %r", err)
         if isinstance(err, HermesAuthError):
             return SAY_AUTH
-        if isinstance(err, HermesUnavailable | TimeoutError):
+        if isinstance(err, TimeoutError):
+            return SAY_TOO_LONG
+        if isinstance(err, HermesUnavailable):
             return SAY_UNREACHABLE
         return SAY_FAILED
 
@@ -282,6 +314,16 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             persistent_notification.async_create(self.hass, text, title="Hermes")
         else:
             turn.log("late answer delivered")
+
+
+async def _wait_for_end(api: HermesApi, run_id: str) -> bool:
+    try:
+        async with asyncio.timeout(STOP_WAIT_SECONDS):
+            while await api.status(run_id) not in TERMINAL:
+                await asyncio.sleep(POLL_SECONDS)
+    except (TimeoutError, HermesError):
+        return False
+    return True
 
 
 def _say(

@@ -84,6 +84,11 @@ class HermesApi:
                 raise HermesError(f"run failed: {data.get('error')}")
             await asyncio.sleep(POLL_SECONDS)
 
+    async def status(self, run_id: str) -> str:
+        """Return the run's current status without waiting."""
+        data = await self._call("GET", f"/v1/runs/{run_id}", timeout=10)
+        return str(data.get("status")) if isinstance(data, dict) else ""
+
     async def stop(self, run_id: str) -> str:
         """Ask the server to interrupt the run; returns its new status."""
         data = await self._call("POST", f"/v1/runs/{run_id}/stop", timeout=10)

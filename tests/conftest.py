@@ -48,6 +48,7 @@ class FakeHermes:
         slow: bool = False,
         final: dict[str, Any] | None = None,
         stop_status: int = 200,
+        ignore_stop: bool = False,
     ) -> None:
         self.release = asyncio.Event()
         if not slow:
@@ -55,6 +56,7 @@ class FakeHermes:
         self.accept = asyncio.Event()  # clear it to hold POST /v1/runs
         self.accept.set()
         self.stop_status = stop_status
+        self.ignore_stop = ignore_stop  # accept the stop, keep running
         self.final = final or {"status": "completed", "output": text}
         self.stopped: list[str] = []
         self.count = 0
@@ -72,7 +74,8 @@ class FakeHermes:
         run_id = str(url).split("/")[-2]
         if self.stop_status != 200:
             return AiohttpClientMockResponse(method, url, status=self.stop_status)
-        self.stopped.append(run_id)
+        if not self.ignore_stop:
+            self.stopped.append(run_id)
         return AiohttpClientMockResponse(
             method, url, json={"run_id": run_id, "status": "stopping"}
         )
