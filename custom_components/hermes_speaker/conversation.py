@@ -309,6 +309,10 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) if state else 0
             if not features & AssistSatelliteEntityFeature.ANNOUNCE:
                 return
+            if state.state != "idle":
+                # An announce would cut off the user while they speak.
+                turn.log("satellite %s, skipping progress", state.state)
+                continue
             last = random.choice([s for s in SAY_PROGRESS if s != last])
             turn.log("still running, saying so")
             try:
