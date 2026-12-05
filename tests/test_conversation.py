@@ -92,6 +92,19 @@ async def test_answer_is_spoken_without_markdown(
     assert headers["Idempotency-Key"]
 
 
+@pytest.mark.parametrize(
+    ("markdown", "spoken_text"),
+    [
+        ("**gras** et *penché*", "gras et penché"),
+        ("## Titre\n- un\n- deux", "Titre un deux"),
+        ("snake_case_var vaut 3 > 2, voir C#", "snake_case_var vaut 3 > 2, voir C#"),
+        ("2 * 3 * 4", "2 * 3 * 4"),
+    ],
+)
+def test_speakable_removes_markup_only(markdown, spoken_text) -> None:
+    assert agent._speakable(markdown) == spoken_text
+
+
 async def test_question_keeps_mic_open_and_conversation(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:

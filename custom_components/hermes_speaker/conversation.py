@@ -436,10 +436,17 @@ def _is_question(text: str) -> bool:
 
 
 def _speakable(text: str) -> str:
-    """Remove markdown that text-to-speech would read out."""
+    """Remove markdown syntax that text-to-speech would read out.
+
+    Only markup is removed: "snake_case", "C#" and "3 > 2" are kept.
+    """
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)  # [label](url)
-    text = re.sub(r"[*_`#>]+", "", text)
-    text = re.sub(r"^\s*[-+]\s+", "", text, flags=re.MULTILINE)  # bullets
+    text = re.sub(r"`([^`]*)`", r"\1", text)  # `code`
+    text = re.sub(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1", r"\2", text)  # **bold**
+    text = re.sub(r"(?<!\w)\*(?=\S)(.+?)(?<=\S)\*(?!\w)", r"\1", text)  # *it*
+    text = re.sub(r"^\s*#{1,6}\s+", "", text, flags=re.MULTILINE)  # headings
+    text = re.sub(r"^\s*>\s?", "", text, flags=re.MULTILINE)  # quotes
+    text = re.sub(r"^\s*[-+*]\s+", "", text, flags=re.MULTILINE)  # bullets
     return re.sub(r"\s*\n\s*", " ", text).strip()
 
 
