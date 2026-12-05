@@ -37,7 +37,7 @@
         "data_description": {
           "model": "Empty uses the gateway's default model.",
           "session_key": "Sent as X-Hermes-Session-Key. Empty turns it off.",
-          "handoff_seconds": "Say the hand-off message if Hermes hasn't answered by then, and announce the answer later. 0 waits.",
+          "handoff_seconds": "Between 1 and 29 s. Say the hand-off message if Hermes hasn't answered by then, and announce the answer later.",
           "handoff_message": "Empty uses the default French message.",
           "reset_phrases": "Comma-separated. Case, accents, punctuation and spaces are ignored. Empty turns it off.",
           "cancel_phrases": "Comma-separated. Cancels a request still running after the hand-off. Empty turns it off.",

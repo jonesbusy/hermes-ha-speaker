@@ -64,7 +64,7 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Optional(PROMPT): TextSelector(TextSelectorConfig(multiline=True)),
         vol.Optional(MODEL): TextSelector(),
         vol.Optional(SESSION_KEY): TextSelector(),
-        vol.Required(HANDOFF_SECONDS): _seconds(0, MAX_HANDOFF_SECONDS),
+        vol.Required(HANDOFF_SECONDS): _seconds(1, MAX_HANDOFF_SECONDS),
         vol.Optional(HANDOFF_MESSAGE): TextSelector(),
         vol.Optional(RESET_PHRASES): TextSelector(),
         vol.Optional(CANCEL_PHRASES): TextSelector(),

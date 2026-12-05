@@ -192,7 +192,7 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         turn.task = self.hass.async_create_background_task(
             self._run(turn, user_input), name=f"hermes turn {turn.id}"
         )
-        handoff = float(self._option(HANDOFF_SECONDS)) or None
+        handoff = max(1.0, float(self._option(HANDOFF_SECONDS)))
         try:
             # asyncio.wait never cancels the turn, even if Assist cancels us.
             await asyncio.wait({turn.task}, timeout=handoff)

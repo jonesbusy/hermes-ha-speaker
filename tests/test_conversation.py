@@ -453,16 +453,15 @@ async def test_start_over_while_asked_starts_over(
     assert hermes.stopped == ["run_1"]
 
 
-async def test_handoff_zero_waits(
+async def test_stored_handoff_zero_counts_as_one_second(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:
     hass.config_entries.async_update_entry(entry, options={"handoff_seconds": 0})
     hermes = FakeHermes(aioclient_mock, "Enfin.", slow=True)
-    turn = hass.async_create_task(talk(hass, "mes mails"))
-    await asyncio.sleep(0.1)
-    assert not turn.done()
+    said = await asyncio.wait_for(talk(hass, "mes mails"), timeout=5)
+    assert spoken(said) == DEFAULTS[HANDOFF_MESSAGE]
     hermes.release.set()
-    assert spoken(await turn) == "Enfin."
+    await settle(hass)
 
 
 async def test_cancel_stops_the_run_on_hermes(
