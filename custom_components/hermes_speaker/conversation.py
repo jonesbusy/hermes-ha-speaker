@@ -43,11 +43,13 @@ from .const import (
     MODEL,
     PROMPT,
     RESET_PHRASES,
+    SAY_ASK_CANCEL,
     SAY_AUTH,
     SAY_CANCEL_UNCONFIRMED,
     SAY_CANCELLED,
     SAY_EMPTY,
     SAY_FAILED,
+    SAY_KEEP_GOING,
     SAY_NOTHING_TO_CANCEL,
     SAY_RESET,
     SAY_TOO_LONG,
@@ -62,6 +64,9 @@ WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanc
 
 # How long Hermes may take to show a stopped run as ended.
 STOP_WAIT_SECONDS = 5
+# How long a "do you want me to cancel?" question waits for yes or no.
+ASK_SECONDS = 30
+YES_PHRASES = "oui, ouais, vas-y, d'accord, ok"
 
 
 async def async_setup_entry(
@@ -102,6 +107,8 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         self._last_turn = 0.0
         self._generation = 0
         self._turn: Turn | None = None
+        # The turn we asked to cancel, and when we asked.
+        self._asked: tuple[Turn, float] | None = None
 
     def _option(self, key: str):
         return self.entry.options.get(key, DEFAULTS[key])
@@ -116,6 +123,15 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
     ) -> conversation.ConversationResult:
         heard = _plain(user_input.text)
 
+        asked, self._asked = self._asked, None
+        if asked is not None and self._still_asked(*asked):
+            if heard in _phrases(YES_PHRASES) or heard in _phrases(
+                self._option(CANCEL_PHRASES)
+            ):
+                return _say(user_input, chat_log, await self._cancel())
+            if heard not in _phrases(self._option(RESET_PHRASES)):
+                return _say(user_input, chat_log, SAY_KEEP_GOING)
+
         if heard in _phrases(self._option(CANCEL_PHRASES)):
             return _say(user_input, chat_log, await self._cancel())
         if heard in _phrases(self._option(RESET_PHRASES)):
@@ -123,7 +139,10 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             self._conversation = _new_name()
             return _say(user_input, chat_log, SAY_RESET)
 
-        # A new question replaces the active one instead of queueing behind it.
+        if self._turn is not None and not self._turn.task.done():
+            # Keep the running answer unless the user says so.
+            self._asked = (self._turn, time.monotonic())
+            return _say(user_input, chat_log, SAY_ASK_CANCEL)
         self._drop()
         idle = float(self._option(IDLE_MINUTES)) * 60
         if idle and time.monotonic() - self._last_turn > idle:
@@ -180,6 +199,13 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             turn.log("timed out")
             await self._stop(turn)
             raise
+
+    def _still_asked(self, turn: Turn, asked_at: float) -> bool:
+        return (
+            self._turn is turn
+            and not turn.task.done()
+            and time.monotonic() - asked_at <= ASK_SECONDS
+        )
 
     def _detach(self) -> Turn | None:
         """Forget the active turn, if any; its answer will not be spoken."""

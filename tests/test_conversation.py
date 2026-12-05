@@ -22,11 +22,13 @@ from custom_components.hermes_speaker.const import (
     DEFAULTS,
     HANDOFF_MESSAGE,
     MODEL,
+    SAY_ASK_CANCEL,
     SAY_AUTH,
     SAY_CANCEL_UNCONFIRMED,
     SAY_CANCELLED,
     SAY_EMPTY,
     SAY_FAILED,
+    SAY_KEEP_GOING,
     SAY_NOTHING_TO_CANCEL,
     SAY_RESET,
     SAY_TOO_LONG,
@@ -236,22 +238,69 @@ async def test_failed_late_delivery_is_logged_without_the_answer(
     assert "mes mails" not in ours
 
 
-async def test_new_question_replaces_the_running_one(
+async def test_new_question_asks_before_replacing_the_running_one(
     hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
 ) -> None:
     hermes = FakeHermes(aioclient_mock, "Il fait beau.", slow=True)
     await talk(hass, "mes mails", satellite_id=SPEAKER)
-    second = hass.async_create_task(talk(hass, "et la météo ?", satellite_id=SPEAKER))
-    await asyncio.sleep(0.02)
-    hermes.release.set()
 
-    assert spoken(await second) == "Il fait beau."
+    asked = await talk(hass, "et la météo ?", satellite_id=SPEAKER)
+    assert spoken(asked) == SAY_ASK_CANCEL
+    assert asked.continue_conversation is True
+    assert hermes.stopped == []
+
+    assert spoken(await talk(hass, "oui", satellite_id=SPEAKER)) == SAY_CANCELLED
     await settle(hass)
     assert hermes.stopped == ["run_1"]
+    hermes.release.set()
+    await settle(hass)
     assert speaker["announce"] == []
-    first, again = sent(aioclient_mock)
     # The conversation goes on, only the old run is dropped.
-    assert first["session_id"] == again["session_id"]
+    (first,) = sent(aioclient_mock)  # the question was never started
+    assert first["session_id"].startswith("homeassistant-speaker-")
+
+
+async def test_no_keeps_the_running_answer(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
+) -> None:
+    hermes = FakeHermes(aioclient_mock, "Trois nouveaux mails.", slow=True)
+    await talk(hass, "mes mails", satellite_id=SPEAKER)
+    await talk(hass, "et la météo ?", satellite_id=SPEAKER)
+
+    kept = await talk(hass, "non", satellite_id=SPEAKER)
+    assert spoken(kept) == SAY_KEEP_GOING
+    assert kept.continue_conversation is False
+    hermes.release.set()
+    await settle(hass)
+    assert hermes.stopped == []
+    assert speaker["announce"][0].data["message"] == "Trois nouveaux mails."
+    assert len(sent(aioclient_mock)) == 1
+
+
+async def test_unanswered_question_expires(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
+) -> None:
+    hermes = FakeHermes(aioclient_mock, slow=True)
+    await talk(hass, "mes mails", satellite_id=SPEAKER)
+    with patch.object(agent, "ASK_SECONDS", 0):
+        await talk(hass, "et la météo ?", satellite_id=SPEAKER)
+        # Too late to answer yes: the question is asked again.
+        again = await talk(hass, "oui", satellite_id=SPEAKER)
+    assert spoken(again) == SAY_ASK_CANCEL
+    assert hermes.stopped == []
+    hermes.release.set()
+    await settle(hass)
+
+
+async def test_start_over_while_asked_starts_over(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
+) -> None:
+    hermes = FakeHermes(aioclient_mock, slow=True)
+    await talk(hass, "mes mails", satellite_id=SPEAKER)
+    await talk(hass, "et la météo ?", satellite_id=SPEAKER)
+    assert spoken(await talk(hass, "on recommence", satellite_id=SPEAKER)) == SAY_RESET
+    await settle(hass)
+    assert hermes.stopped == ["run_1"]
 
 
 async def test_handoff_zero_waits(
