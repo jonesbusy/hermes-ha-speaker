@@ -452,6 +452,7 @@ def _speakable(text: str) -> str:
 
     Only markup is removed: "snake_case", "C#" and "3 > 2" are kept.
     """
+    text = re.sub(r"^\s*(```|~~~)[^\n]*$", "", text, flags=re.MULTILINE)  # fences
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)  # [label](url)
     text = re.sub(r"`([^`]*)`", r"\1", text)  # `code`
     text = re.sub(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1", r"\2", text)  # **bold**

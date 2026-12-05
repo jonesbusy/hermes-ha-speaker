@@ -101,6 +101,7 @@ async def test_answer_is_spoken_without_markdown(
         ("## Titre\n- un\n- deux", "Titre un deux"),
         ("snake_case_var vaut 3 > 2, voir C#", "snake_case_var vaut 3 > 2, voir C#"),
         ("2 * 3 * 4", "2 * 3 * 4"),
+        ("Voici :\n```python\nx = 1\n```\nFini.", "Voici : x = 1 Fini."),
     ],
 )
 def test_speakable_removes_markup_only(markdown, spoken_text) -> None:
