@@ -209,14 +209,14 @@ async def test_no_progress_while_the_user_speaks(
     hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
 ) -> None:
     hermes = FakeHermes(aioclient_mock, "Fini.", slow=True)
+    state = hass.states.get(SPEAKER)
+    hass.states.async_set(SPEAKER, "listening", state.attributes)
     with patch.object(agent, "PROGRESS_SECONDS", 0.05):
         await talk(hass, "mon agenda", satellite_id=SPEAKER)
-        state = hass.states.get(SPEAKER)
-        hass.states.async_set(SPEAKER, "listening", state.attributes)
         await asyncio.sleep(0.3)
-        hass.states.async_set(SPEAKER, "idle", state.attributes)
         hermes.release.set()
         await settle(hass)
+    # The answer itself is still announced.
     assert [c.data["message"] for c in speaker["announce"]] == ["Fini."]
 
 
