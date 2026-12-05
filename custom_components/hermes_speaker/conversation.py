@@ -51,6 +51,7 @@ from .const import (
     SAY_EMPTY,
     SAY_FAILED,
     SAY_KEEP_GOING,
+    SAY_LATE_ANSWER,
     SAY_NOTHING_TO_CANCEL,
     SAY_PROGRESS,
     SAY_RESET,
@@ -144,7 +145,13 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         text = user_input.text
         asked, self._asked = self._asked, None
         replacing = False
-        if asked is not None and time.monotonic() - asked[1] <= ASK_SECONDS:
+        if asked is not None and time.monotonic() - asked[1] > ASK_SECONDS:
+            # Too late to answer the cancel question. A bare yes or no is not a request.
+            cancel = self._cancel_phrases()
+            if _is_answer(text, cancel) and not _command(text, cancel):
+                asked[0].log("answer came after the cancel question expired")
+                return _say(user_input, chat_log, SAY_LATE_ANSWER)
+        elif asked is not None:
             old, _, pending = asked
             if _says_yes(text, self._cancel_phrases()):
                 # Yes: drop the old answer and ask the waiting question.
@@ -481,6 +488,18 @@ FILLERS = frozenset(
 NO_WORDS = frozenset(
     _words("pas nan no continue continuez attends attendez garde garde-le finis")
 )
+
+
+def _is_answer(text: str, cancel_option: str) -> bool:
+    """True for a bare yes or no, which answers a question rather than asks one."""
+    return _says_yes(text, cancel_option) or _says_no(text)
+
+
+def _says_no(text: str) -> bool:
+    """True when the words are only no words and fillers, like "non merci"."""
+    words = _words(text)
+    no = NO_WORDS | {"non"}
+    return any(w in no for w in words) and all(w in no or w in FILLERS for w in words)
 
 
 def _says_yes(text: str, cancel_option: str) -> bool:

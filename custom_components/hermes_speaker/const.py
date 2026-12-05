@@ -62,4 +62,5 @@ SAY_PROGRESS = (
     "Je n'ai pas encore fini, encore un moment.",
     "Je suis toujours sur ta demande.",
 )
-SAY_KEEP_GOING = "D'accord, je continue. Repose ta question quand ce sera fini."
+SAY_KEEP_GOING = "D'accord, je continue. Dis annule si tu changes d'avis."
+SAY_LATE_ANSWER = "Trop tard pour répondre à ma question. Repose ta demande si tu veux."

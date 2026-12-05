@@ -30,6 +30,7 @@ from custom_components.hermes_speaker.const import (
     SAY_EMPTY,
     SAY_FAILED,
     SAY_KEEP_GOING,
+    SAY_LATE_ANSWER,
     SAY_NOTHING_TO_CANCEL,
     SAY_PROGRESS,
     SAY_RESET,
@@ -432,10 +433,11 @@ async def test_unanswered_question_expires(
     await talk(hass, "mes mails", satellite_id=SPEAKER)
     with patch.object(agent, "ASK_SECONDS", 0):
         await talk(hass, "et la météo ?", satellite_id=SPEAKER)
-        # Too late to answer yes: the question is asked again.
-        again = await talk(hass, "oui", satellite_id=SPEAKER)
-    assert spoken(again) == SAY_ASK_CANCEL
+        # Too late to answer yes: the answer is not sent to Hermes as a request.
+        late = await talk(hass, "oui", satellite_id=SPEAKER)
+    assert spoken(late) == SAY_LATE_ANSWER
     assert hermes.stopped == []
+    assert len(sent(aioclient_mock)) == 1
     hermes.release.set()
     await settle(hass)
 
