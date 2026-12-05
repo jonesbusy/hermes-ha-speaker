@@ -124,14 +124,15 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         text = user_input.text
         asked, self._asked = self._asked, None
         if asked is not None and self._still_asked(*asked):
-            if _command(text, YES_PHRASES) or _command(
-                text, self._option(CANCEL_PHRASES)
-            ):
+            if _says_yes(text, self._option(CANCEL_PHRASES)):
+                asked[0].log("answered yes to the cancel question")
                 return _say(user_input, chat_log, await self._cancel())
             if _plain(text) not in _phrases(self._option(RESET_PHRASES)):
+                asked[0].log("answered no to the cancel question")
                 return _say(user_input, chat_log, SAY_KEEP_GOING)
 
         if _command(text, self._option(CANCEL_PHRASES)):
+            _LOGGER.debug("cancel phrase heard")
             return _say(user_input, chat_log, await self._cancel())
         if _plain(text) in _phrases(self._option(RESET_PHRASES)):
             self._drop()
@@ -141,6 +142,7 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         if self._turn is not None and not self._turn.task.done():
             # Keep the running answer unless the user says so.
             self._asked = (self._turn, time.monotonic())
+            self._turn.log("still running, asking whether to cancel")
             return _say(user_input, chat_log, SAY_ASK_CANCEL)
         self._drop()
         idle = float(self._option(IDLE_MINUTES)) * 60
@@ -402,9 +404,25 @@ def _words(text: str) -> list[str]:
 # Words that may surround a command: "annule ça, s'il te plaît".
 FILLERS = frozenset(
     _words(
-        "ça s'il te plaît merci stp la le de tout de suite maintenant vraiment bien cela ce"
+        "ça s'il te plaît vous merci stp la le de tout suite maintenant vraiment "
+        "bien cela ce oui ma ta mon ton cette demande question recherche "
+        "précédente requête hermes"
     )
 )
+NO_WORDS = frozenset(_words("non nan pas continue attends"))
+
+
+def _says_yes(text: str, cancel_option: str) -> bool:
+    """Answer to "tu veux que j'annule ?": any yes or cancel word, and no "non"."""
+    words = set(_words(text))
+    if words & NO_WORDS:
+        return False
+    yes = _phrases(YES_PHRASES) | _phrases(cancel_option)
+    return (
+        bool(words & yes)
+        or _command(text, YES_PHRASES)
+        or _command(text, cancel_option)
+    )
 
 
 def _command(text: str, option: str) -> bool:

@@ -260,7 +260,10 @@ async def test_new_question_asks_before_replacing_the_running_one(
     assert first["session_id"].startswith("homeassistant-speaker-")
 
 
-@pytest.mark.parametrize("yes", ["Oui, merci.", "D'accord", "vas-y"])
+@pytest.mark.parametrize(
+    "yes",
+    ["Oui, merci.", "D'accord", "vas-y", "Oui, annule.", "Oui oui", "ok annule-la"],
+)
 async def test_yes_cancels_the_asked_answer(
     hass: HomeAssistant,
     quick_handoff,
@@ -283,7 +286,7 @@ async def test_no_keeps_the_running_answer(
     await talk(hass, "mes mails", satellite_id=SPEAKER)
     await talk(hass, "et la météo ?", satellite_id=SPEAKER)
 
-    kept = await talk(hass, "non", satellite_id=SPEAKER)
+    kept = await talk(hass, "Non, n'annule pas", satellite_id=SPEAKER)
     assert spoken(kept) == SAY_KEEP_GOING
     assert kept.continue_conversation is False
     hermes.release.set()
@@ -405,6 +408,9 @@ async def test_cancel_says_so_when_hermes_keeps_running(
         "annule ça s'il te plaît",
         "Stop, merci.",
         "Laisse tomber tout de suite",
+        "Annule ma demande.",
+        "Annule la recherche précédente",
+        "Hermes, stop.",
     ],
 )
 async def test_cancel_phrases_as_speech_to_text_writes_them(
