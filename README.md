@@ -15,7 +15,8 @@ speaker, French, and no other connected devices.
 - If Hermes hasn't answered after 8 s, the speaker says "Je travaille dessus, un instant."
   and announces the answer when it's ready.
 - "Annule" or "laisse tomber" stops a request that is still running, on the Hermes side too.
-- A new question replaces one that is still running; the old answer is never spoken.
+- A new question while an earlier one still runs asks whether to cancel it. "Oui" cancels it and
+  asks the new question; "non" keeps the earlier answer, which is then spoken as usual.
 - "On recommence" or "nouvelle conversation" starts a fresh Hermes conversation.
 - Phrase matching ignores case, accents, punctuation, spaces, doubled letters and a final
   "e" or "s", so speech-to-text spellings like "A nul !" still match "annule".
@@ -46,8 +47,8 @@ on the speaker (`assist_satellite.announce`), or with `assist_satellite.start_co
 when it is a question, so you can answer without the wake word. Typed requests get a
 persistent notification.
 
-Assist cancels a turn after about 30 s, so the hand-off can't be set above 29 s. `0` waits
-for the answer instead.
+Assist cancels a turn after about 30 s, so the hand-off is between 1 and 29 s. Hermes keeps
+working after a hand-off; the answer is announced when it is ready.
 
 ### Cancel
 
@@ -60,7 +61,9 @@ even if the stop fails or Hermes finishes at the same moment.
 
 Limits:
 
-- Only the whole utterance counts. "Annule mon rendez-vous de demain" goes to Hermes.
+- Only whole sentences count. "Annule mon rendez-vous de demain" goes to Hermes. A yes is a
+  sentence made only of yes or cancel phrases ("ok bien sûr", "d'accord vas-y"); "ok et la météo"
+  does not count.
 - Before the hand-off the speaker is busy and can't hear you. Lower the hand-off time if you
   want to be able to cancel sooner.
 - With **Prefer handling commands locally** on, Home Assistant may answer some short words
@@ -94,10 +97,10 @@ asking Hermes, and the speaker says "D'accord, on recommence."
 | Voice instructions | short spoken French | Sent to Hermes on every turn, with the local time |
 | Model | *(empty)* | Empty uses the gateway's default model |
 | Memory session key | `homeassistant:speaker` | Sent as `X-Hermes-Session-Key`. Empty turns it off |
-| Hand-off after | 8 s (max 29) | `0` waits for the answer |
+| Hand-off after | 8 s (1 to 29 s) | Say the hand-off message after this long; the answer is announced later |
 | Hand-off message | "Je travaille dessus, un instant." | |
 | Start-over phrases | French, see above | Empty turns it off |
-| Cancel phrases | French, see above | Empty turns it off |
+| Cancel phrases | French, see above | Empty turns cancel off, speech-to-text variants included |
 | New conversation after | 20 min | `0` turns it off |
 | Maximum response time | 600 s | Give up on a Hermes request after this long |
 
