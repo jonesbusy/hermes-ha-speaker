@@ -40,6 +40,12 @@ something new while an older request is still running stops the older run
 (`POST /v1/runs/{id}/stop`) and keeps the conversation. When Hermes ends its reply with a
 question, the speaker keeps listening.
 
+### Conversation flow
+
+The [conversation state machine](docs/conversation-state-machine.excalidraw.svg) shows how a turn moves between idle, running, asking to cancel and hand-off.
+
+![Conversation state machine](docs/conversation-state-machine.svg)
+
 ### Hand-off
 
 If Hermes has not answered after the hand-off time, the speaker says the hand-off message
