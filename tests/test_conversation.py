@@ -32,6 +32,7 @@ from custom_components.hermes_speaker.const import (
     SAY_FAILED,
     SAY_KEEP_GOING,
     SAY_LATE_ANSWER,
+    SAY_NOT_UNDERSTOOD,
     SAY_NOTHING_TO_CANCEL,
     SAY_PROGRESS,
     SAY_RESET,
@@ -106,6 +107,45 @@ async def test_answer_is_spoken_without_markdown(
 )
 def test_speakable_removes_markup_only(markdown, spoken_text) -> None:
     assert agent._speakable(markdown) == spoken_text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        " ou space, ou whatever,  and get money,  or selling,  or so...",
+        " ...  ...  ...  ...  ...  ...  ...",
+        "",
+        "Merci d'avoir regardé cette vidéo !",
+        "Sous-titres réalisés par la communauté d'Amara.org",
+    ],
+)
+async def test_garbled_transcript_is_not_sent(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    text: str,
+) -> None:
+    FakeHermes(aioclient_mock)
+    result = await talk(hass, text)
+    assert spoken(result) == SAY_NOT_UNDERSTOOD
+    assert result.continue_conversation is False
+    assert started(aioclient_mock) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "météo ?",
+        "Merci de répéter les deux derniers messages.",
+        "Tu peux répéter encore une fois s'il te plaît pour moi.",
+        "C'est parti, c'est parti.",
+        "ok",
+        "joue Thank You for the Music",
+        "c'est quoi le meilleur film de Spielberg",
+    ],
+)
+def test_french_requests_are_not_garbled(text: str) -> None:
+    assert not agent._garbled(text)
 
 
 async def test_question_keeps_mic_open_and_conversation(

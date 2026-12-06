@@ -53,6 +53,7 @@ from .const import (
     SAY_FAILED,
     SAY_KEEP_GOING,
     SAY_LATE_ANSWER,
+    SAY_NOT_UNDERSTOOD,
     SAY_NOTHING_TO_CANCEL,
     SAY_PROGRESS,
     SAY_RESET,
@@ -144,6 +145,10 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         chat_log: conversation.ChatLog,
     ) -> conversation.ConversationResult:
         text = user_input.text
+        if _garbled(text):
+            # Never sent to Hermes, so it stays out of the conversation.
+            _LOGGER.debug("transcript looks garbled, not sent to Hermes")
+            return _say(user_input, chat_log, SAY_NOT_UNDERSTOOD)
         asked, self._asked = self._asked, None
         replacing = False
         if asked is not None and time.monotonic() - asked[1] > ASK_SECONDS:
@@ -560,6 +565,58 @@ def _command(text: str, option: str) -> bool:
             ):
                 return True
     return False
+
+
+# Frequent French words: a real request has more of them than English ones.
+FRENCH_WORDS = frozenset(
+    _words(
+        "je tu il elle on nous vous ils elles me te se moi toi le la les un une "
+        "des du de au aux et ou mais donc car ni que qui quoi quel quelle où "
+        "est es suis sont ai as a avons avez ont fait fais faire peux peut "
+        "veux veut va vais dis dit être avoir ce ça cette ces mon ma mes ton "
+        "ta tes son sa ses notre votre leur dans sur sous avec pour par pas "
+        "plus ne non oui merci bonjour salut comment combien pourquoi quand "
+        "y en très bien aussi alors encore joue mets lance allume éteins "
+        "ouvre ferme rappelle"
+    )
+)
+# Frequent English words, which a French transcript should not be made of.
+ENGLISH_WORDS = frozenset(
+    _words(
+        "the and or so get got what whatever this that with for of to you your "
+        "it is are was were be have has will would can just like know "
+        "thank thanks money selling buy my we they he she but not"
+    )
+)
+# Whisper's well-known inventions on noise or silence.
+HALLUCINATIONS = tuple(
+    _plain(s)
+    for s in (
+        "merci d'avoir regardé",
+        "sous-titres réalisés",
+        "sous-titrage",
+        "abonnez-vous",
+        "thanks for watching",
+    )
+)
+
+
+def _garbled(text: str) -> bool:
+    """True when speech-to-text heard noise, not a French request.
+
+    "...  ...", "Merci d'avoir regardé cette vidéo !" and
+    "ou space, ou whatever, and get money" are garbled; "météo ?" is not.
+    English names stay allowed: "joue Thank You for the Music" is French enough.
+    """
+    words = _words(text)
+    if not words:
+        return True
+    plain = "".join(words)
+    if any(h in plain for h in HALLUCINATIONS):
+        return True
+    french = sum(w in FRENCH_WORDS for w in words)
+    english = sum(w in ENGLISH_WORDS for w in words)
+    return english > 2 * french + 2
 
 
 def _phrases(option: str) -> set[str]:
