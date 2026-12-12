@@ -73,6 +73,9 @@ STOP_WAIT_SECONDS = 5
 PROGRESS_SECONDS = 15
 # How long a "do you want me to cancel?" question waits for yes or no.
 ASK_SECONDS = 30
+# How long a late answer waits for the speaker to finish talking or listening.
+IDLE_WAIT_SECONDS = 30
+IDLE_POLL_SECONDS = 0.2
 YES_PHRASES = (
     "oui, ouais, ouai, ui, wi, yes, yep, ok, okay, d'accord, vas-y, allez, "
     "allez-y, bien sûr, volontiers, exactement, absolument, carrément, "
@@ -377,6 +380,13 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
         if turn.stale or self._turn is not turn or not text:
             turn.log("late answer suppressed")
             return
+        if satellite:
+            # Opening the mic while the hand-off message still plays made the
+            # speaker hear its own answer as the next question.
+            await self._wait_idle(turn, satellite)
+            if turn.stale or self._turn is not turn:
+                turn.log("late answer suppressed")
+                return
         self._release(turn)
 
         state = self.hass.states.get(satellite) if satellite else None
@@ -418,6 +428,19 @@ class HermesSpeakerAgent(conversation.ConversationEntity):
             persistent_notification.async_create(self.hass, text, title="Hermes")
         else:
             turn.log("late answer delivered")
+
+    async def _wait_idle(self, turn: Turn, satellite: str) -> None:
+        """Wait, bounded, until the speaker neither talks nor listens."""
+        try:
+            async with asyncio.timeout(IDLE_WAIT_SECONDS):
+                while (state := self.hass.states.get(satellite)) is not None and (
+                    state.state not in ("idle", "unavailable", "unknown")
+                ):
+                    await asyncio.sleep(IDLE_POLL_SECONDS)
+        except TimeoutError:
+            turn.log(
+                "satellite still busy after %s s, speaking anyway", IDLE_WAIT_SECONDS
+            )
 
 
 async def _wait_for_end(api: HermesApi, run_id: str) -> bool:

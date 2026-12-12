@@ -268,12 +268,15 @@ async def test_no_progress_while_the_user_speaks(
     hermes = FakeHermes(aioclient_mock, "Fini.", slow=True)
     state = hass.states.get(SPEAKER)
     hass.states.async_set(SPEAKER, "listening", state.attributes)
-    with patch.object(agent, "PROGRESS_SECONDS", 0.05):
+    with (
+        patch.object(agent, "PROGRESS_SECONDS", 0.05),
+        patch.object(agent, "IDLE_WAIT_SECONDS", 0.1),
+    ):
         await talk(hass, "mon agenda", satellite_id=SPEAKER)
         await asyncio.sleep(0.3)
         hermes.release.set()
         await settle(hass)
-    # The answer itself is still announced.
+    # The answer itself is still announced, once the wait for idle gives up.
     assert [c.data["message"] for c in speaker["announce"]] == ["Fini."]
 
 
@@ -299,6 +302,24 @@ async def test_late_question_opens_the_mic(
     await settle(hass)
     assert speaker["start_conversation"][0].data["start_message"] == "Je vous les lis ?"
     assert speaker["announce"] == []
+
+
+async def test_late_question_waits_for_the_speaker_to_stop_talking(
+    hass: HomeAssistant, quick_handoff, aioclient_mock: AiohttpClientMocker, speaker
+) -> None:
+    # The hand-off message is still playing: opening the mic now records the answer.
+    attributes = hass.states.get(SPEAKER).attributes
+    hass.states.async_set(SPEAKER, "responding", attributes)
+    hermes = FakeHermes(aioclient_mock, "Je vous les lis ?", slow=True)
+    with patch.object(agent, "IDLE_POLL_SECONDS", 0.01):
+        await talk(hass, "mes mails", satellite_id=SPEAKER)
+        hermes.release.set()
+        await asyncio.sleep(0.1)
+        assert speaker["start_conversation"] == []
+
+        hass.states.async_set(SPEAKER, "idle", attributes)
+        await settle(hass)
+    assert speaker["start_conversation"][0].data["start_message"] == "Je vous les lis ?"
 
 
 async def test_late_answer_without_speaker_is_a_notification(
