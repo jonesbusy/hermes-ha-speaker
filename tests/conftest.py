@@ -1,10 +1,13 @@
 """Shared fixtures: a loaded entry and a fake Hermes server."""
 
 import asyncio
+from collections.abc import Generator
+from contextlib import ExitStack
 import re
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+from bleak_retry_connector import bleak_manager
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 import pytest
@@ -21,6 +24,46 @@ HERMES = "http://hermes.lan:8642"
 MODELS = f"{HERMES}/v1/models"
 RUNS = f"{HERMES}/v1/runs"
 AGENT = "conversation.hermes"
+
+
+@pytest.fixture(autouse=True, scope="session")
+def mock_bluetooth_adapters() -> Generator[None]:
+    """Mock Bluetooth discovery independently of the HA test plugin API."""
+    bleak_manager.get_global_bluez_manager_with_timeout._has_dbus_socket = False
+
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch(
+                "habluetooth.channels.bluez.MGMTBluetoothCtl.setup",
+                AsyncMock(side_effect=OSError),
+            )
+        )
+        stack.enter_context(patch("habluetooth.util.recover_adapter_with_result"))
+        stack.enter_context(patch("bluetooth_auto_recovery.recover_adapter"))
+        stack.enter_context(
+            patch("bluetooth_adapters.systems.platform.system", return_value="Linux")
+        )
+        stack.enter_context(
+            patch("bluetooth_adapters.systems.linux.LinuxAdapters.refresh")
+        )
+        stack.enter_context(
+            patch(
+                "bluetooth_adapters.systems.linux.LinuxAdapters.adapters",
+                {
+                    "hci0": {
+                        "address": "00:00:00:00:00:01",
+                        "hw_version": "usb:v1D6Bp0246d053F",
+                        "passive_scan": False,
+                        "sw_version": "homeassistant",
+                        "manufacturer": "ACME",
+                        "product": "Bluetooth Adapter 5.0",
+                        "product_id": "aa01",
+                        "vendor_id": "cc01",
+                    },
+                },
+            )
+        )
+        yield
 
 
 def started(aioclient_mock: AiohttpClientMocker) -> list[tuple[dict, dict]]:
